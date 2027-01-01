@@ -53,29 +53,27 @@ button:active{transform:scale(.97)}
 }
 
 /* header */
-#top{position:absolute;z-index:10;top:calc(env(safe-area-inset-top,0px) + 10px);left:10px;right:10px;
+#top{position:absolute;z-index:40;top:calc(env(safe-area-inset-top,0px) + 10px);left:10px;right:10px;
   display:flex;align-items:flex-start;justify-content:space-between;gap:8px;pointer-events:none}
 #top>*{pointer-events:auto}
 .brand{background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
   border-radius:18px;padding:9px 14px 10px;box-shadow:var(--shadow);min-width:0;overflow:hidden}
 .brand h1{margin:0;font-size:clamp(12.5px,3.7vw,15px);font-weight:800;letter-spacing:-.01em;white-space:nowrap;line-height:1.3;overflow:hidden;text-overflow:ellipsis}
 .brand p{margin:2px 0 0;font-size:11.5px;color:var(--quiet);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#refresh{flex:none;height:44px;display:inline-flex;align-items:center;gap:5px;padding:0 12px 0 13px;border-radius:999px;
+#refresh{flex:none;height:36px;display:inline-flex;align-items:center;gap:5px;padding:0 11px 0 12px;border-radius:999px;
   background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:var(--shadow);
-  font-size:12.5px;font-weight:700;color:var(--text);white-space:nowrap}
-#refresh .spin{display:inline-block;font-size:15px;line-height:1;transform-origin:50% 50%}
+  font-size:12px;font-weight:700;color:var(--text);white-space:nowrap}
+#refresh .spin{display:inline-block;font-size:14px;line-height:1;transform-origin:50% 50%}
 #refresh .spin.spinning{animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-/* 접속 통계 배지: 우측 하단 줌 버튼 바로 위 (독립 Stacking Context로 항상 맨 앞) */
-#top .top-right{flex:none;display:flex;align-items:center;gap:6px;min-width:0;position:relative}
-#visitDock{position:absolute;z-index:50;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 116px);
-  display:flex;flex-direction:column;align-items:flex-end;pointer-events:none;transition:opacity .15s ease-out}
-#visitDock>*{pointer-events:auto}
+/* 접속 통계 배지: 오른쪽 위 업데이트 기준 시간 바로 아래 (#top z-index:40으로 필터보다 항상 맨 앞) */
+#top .top-right{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:5px;min-width:0;position:relative}
+#visitDock{position:relative;z-index:50;display:flex;flex-direction:column;align-items:flex-end;pointer-events:auto;transition:opacity .15s ease-out}
 body.sheet-open #visitDock{opacity:0;pointer-events:none}
-#visitBadge{flex:none;height:34px;display:inline-flex;align-items:center;gap:6px;padding:0 11px 0 10px;border-radius:999px;
+#visitBadge{flex:none;height:26px;display:inline-flex;align-items:center;gap:5px;padding:0 9px 0 8px;border-radius:999px;
   background:var(--glass);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
-  border:1px solid rgb(15 23 42 / .08);box-shadow:0 4px 16px rgb(15 23 42 / .12), inset 0 1px 0 rgb(255 255 255 / .55);
-  font-size:11px;font-weight:600;color:var(--quiet);white-space:nowrap;letter-spacing:-.01em;cursor:pointer;
+  border:1px solid rgb(15 23 42 / .08);box-shadow:0 3px 12px rgb(15 23 42 / .12), inset 0 1px 0 rgb(255 255 255 / .55);
+  font-size:10.5px;font-weight:600;color:var(--quiet);white-space:nowrap;letter-spacing:-.01em;cursor:pointer;
   transition:transform .14s ease, box-shadow .14s ease}
 @media (prefers-color-scheme:dark){
   #visitBadge{border-color:rgb(255 255 255 / .12);box-shadow:0 4px 16px rgb(0 0 0 / .35), inset 0 1px 0 rgb(255 255 255 / .08)}
@@ -89,14 +87,14 @@ body.sheet-open #visitDock{opacity:0;pointer-events:none}
 #visitBadge .v-pair b{font-weight:800;font-size:12px;color:var(--text)}
 #visitBadge .v-sep{width:1px;height:11px;background:rgb(100 116 139 / .28);flex:none}
 #visitBadge[hidden]{display:none}
-#visitPop{position:absolute;bottom:calc(100% + 8px);right:0;z-index:60;width:232px;padding:12px;border-radius:16px;
+#visitPop{position:absolute;top:calc(100% + 6px);right:0;z-index:60;width:232px;padding:12px;border-radius:16px;
   background:var(--glass);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
   border:1px solid rgb(15 23 42 / .10);box-shadow:0 14px 36px rgb(15 23 42 / .22);color:var(--text);
-  transform-origin:bottom right;animation:vpop .16s cubic-bezier(.2,.8,.2,1)}
+  transform-origin:top right;animation:vpop .16s cubic-bezier(.2,.8,.2,1)}
 @media (prefers-color-scheme:dark){
   #visitPop{border-color:rgb(255 255 255 / .14);box-shadow:0 14px 36px rgb(0 0 0 / .55)}
 }
-@keyframes vpop{from{opacity:0;transform:translateY(4px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes vpop{from{opacity:0;transform:translateY(-4px) scale(.96)}to{opacity:1;transform:none}}
 #visitPop[hidden]{display:none}
 #visitPop .vp-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px;font-size:11px;font-weight:700;color:var(--quiet)}
 #visitPop .vp-live{display:inline-flex;align-items:center;gap:5px;color:#059669;font-weight:800}
@@ -118,7 +116,7 @@ body.sheet-open #visitDock{opacity:0;pointer-events:none}
 }
 
 /* filter chips + rate button */
-#filtersWrap{position:absolute;z-index:10;top:calc(env(safe-area-inset-top,0px) + 68px);left:10px;right:10px;
+#filtersWrap{position:absolute;z-index:10;top:calc(env(safe-area-inset-top,0px) + 82px);left:10px;right:10px;
   display:flex;align-items:center;gap:6px;pointer-events:none;transition:opacity .15s ease-out}
 #filtersWrap>*{pointer-events:auto}
 #filters{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:5px 6px;overflow:visible;padding:2px 0}
@@ -132,7 +130,7 @@ body.sheet-open #filtersWrap{opacity:0;pointer-events:none}
 body.sheet-open #filtersWrap>*{pointer-events:none}
 
 /* my car bar */
-#carBar{position:absolute;z-index:10;top:calc(env(safe-area-inset-top,0px) + 142px);left:10px;max-width:calc(100% - 20px);height:36px;
+#carBar{position:absolute;z-index:10;top:calc(env(safe-area-inset-top,0px) + 156px);left:10px;max-width:calc(100% - 20px);height:36px;
   padding:0 13px 0 7px;border-radius:999px;background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
   box-shadow:var(--shadow);display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:700;color:var(--text);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .15s ease-out}
@@ -256,6 +254,24 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
     </div>
     <div class="top-right">
       <button id="refresh" type="button" aria-label="상태 새로고침"><span id="updated">--:--</span> 기준 <span class="spin" id="spin">↻</span></button>
+      <div id="visitDock">
+        <button id="visitBadge" type="button" hidden aria-label="접속 통계" aria-expanded="false">
+          <span class="v-dot" aria-hidden="true"></span>
+          <span class="v-pair">오늘 <b id="vToday">0</b></span>
+          <span class="v-sep" aria-hidden="true"></span>
+          <span class="v-pair">누적 <b id="vTotal">0</b></span>
+        </button>
+        <div id="visitPop" role="dialog" aria-label="접속 통계 상세" hidden>
+          <div class="vp-head"><span>실시간 접속 통계</span><span class="vp-live"><i></i>LIVE</span></div>
+          <div class="vp-grid">
+            <div class="vp-cell"><div class="vp-lbl">오늘 방문</div><div class="vp-val"><span id="vpToday">0</span><small>명</small></div></div>
+            <div class="vp-cell"><div class="vp-lbl">오늘 조회</div><div class="vp-val"><span id="vpTodayHits">0</span><small>회</small></div></div>
+            <div class="vp-cell"><div class="vp-lbl">누적 방문</div><div class="vp-val"><span id="vpTotal">0</span><small>명</small></div></div>
+            <div class="vp-cell"><div class="vp-lbl">누적 조회</div><div class="vp-val"><span id="vpTotalHits">0</span><small>회</small></div></div>
+          </div>
+          <div class="vp-foot">KST 기준 · IP 비저장 해시 집계</div>
+        </div>
+      </div>
     </div>
   </header>
 
@@ -289,25 +305,6 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
     <button class="fchip" type="button" data-dir="down" aria-pressed="false" style="border-style:dashed">↓ 하행</button>
   </div>
   <div id="attrib">지도 © Google · fallback OSM · 교통 © 한국도로공사</div>
-
-  <div id="visitDock">
-    <div id="visitPop" role="dialog" aria-label="접속 통계 상세" hidden>
-      <div class="vp-head"><span>실시간 접속 통계</span><span class="vp-live"><i></i>LIVE</span></div>
-      <div class="vp-grid">
-        <div class="vp-cell"><div class="vp-lbl">오늘 방문</div><div class="vp-val"><span id="vpToday">0</span><small>명</small></div></div>
-        <div class="vp-cell"><div class="vp-lbl">오늘 조회</div><div class="vp-val"><span id="vpTodayHits">0</span><small>회</small></div></div>
-        <div class="vp-cell"><div class="vp-lbl">누적 방문</div><div class="vp-val"><span id="vpTotal">0</span><small>명</small></div></div>
-        <div class="vp-cell"><div class="vp-lbl">누적 조회</div><div class="vp-val"><span id="vpTotalHits">0</span><small>회</small></div></div>
-      </div>
-      <div class="vp-foot">KST 기준 · IP 비저장 해시 집계</div>
-    </div>
-    <button id="visitBadge" type="button" hidden aria-label="접속 통계" aria-expanded="false">
-      <span class="v-dot" aria-hidden="true"></span>
-      <span class="v-pair">오늘 <b id="vToday">0</b></span>
-      <span class="v-sep" aria-hidden="true"></span>
-      <span class="v-pair">누적 <b id="vTotal">0</b></span>
-    </button>
-  </div>
 
   <div id="bottom">
     <div class="b-left">
