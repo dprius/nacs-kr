@@ -67,15 +67,48 @@ button:active{transform:scale(.97)}
 #refresh .spin.spinning{animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 /* 접속 통계 배지: 오른쪽 위 기준 시간(#refresh) 바로 왼쪽 */
-#top .top-right{flex:none;display:flex;align-items:center;gap:6px;min-width:0}
-#visitBadge{flex:none;height:36px;display:inline-flex;align-items:center;padding:0 11px;border-radius:999px;
-  background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:var(--shadow);
-  font-size:11.5px;font-weight:700;color:var(--text);white-space:nowrap;letter-spacing:-.01em}
-#visitBadge b{font-weight:800}
+#top .top-right{flex:none;display:flex;align-items:center;gap:6px;min-width:0;position:relative}
+#visitBadge{flex:none;height:38px;display:inline-flex;align-items:center;gap:7px;padding:0 12px 0 11px;border-radius:999px;
+  background:var(--glass);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  border:1px solid rgb(15 23 42 / .08);box-shadow:0 4px 16px rgb(15 23 42 / .10), inset 0 1px 0 rgb(255 255 255 / .55);
+  font-size:11.5px;font-weight:600;color:var(--quiet);white-space:nowrap;letter-spacing:-.01em;cursor:pointer;
+  transition:transform .14s ease, box-shadow .14s ease}
+@media (prefers-color-scheme:dark){
+  #visitBadge{border-color:rgb(255 255 255 / .12);box-shadow:0 4px 16px rgb(0 0 0 / .35), inset 0 1px 0 rgb(255 255 255 / .08)}
+}
+#visitBadge:hover{box-shadow:0 6px 20px rgb(15 23 42 / .14), inset 0 1px 0 rgb(255 255 255 / .65)}
+#visitBadge:active{transform:scale(.97)}
+#visitBadge .v-dot{width:7px;height:7px;border-radius:50%;background:#10b981;flex:none;
+  box-shadow:0 0 0 0 rgb(16 185 129 / .55);animation:vpulse 2.2s ease-out infinite}
+@keyframes vpulse{0%{box-shadow:0 0 0 0 rgb(16 185 129 / .55)}70%{box-shadow:0 0 0 6px rgb(16 185 129 / 0)}100%{box-shadow:0 0 0 0 rgb(16 185 129 / 0)}}
+#visitBadge .v-pair{display:inline-flex;align-items:baseline;gap:3px;font-variant-numeric:tabular-nums}
+#visitBadge .v-pair b{font-weight:800;font-size:12.5px;color:var(--text)}
+#visitBadge .v-sep{width:1px;height:12px;background:rgb(100 116 139 / .28);flex:none}
 #visitBadge[hidden]{display:none}
+#visitPop{position:absolute;top:calc(100% + 8px);right:0;z-index:30;width:232px;padding:12px;border-radius:16px;
+  background:var(--glass);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  border:1px solid rgb(15 23 42 / .09);box-shadow:0 12px 32px rgb(15 23 42 / .18);color:var(--text);
+  transform-origin:top right;animation:vpop .16s cubic-bezier(.2,.8,.2,1)}
+@media (prefers-color-scheme:dark){
+  #visitPop{border-color:rgb(255 255 255 / .12);box-shadow:0 12px 32px rgb(0 0 0 / .48)}
+}
+@keyframes vpop{from{opacity:0;transform:translateY(-4px) scale(.96)}to{opacity:1;transform:none}}
+#visitPop[hidden]{display:none}
+#visitPop .vp-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px;font-size:11px;font-weight:700;color:var(--quiet)}
+#visitPop .vp-live{display:inline-flex;align-items:center;gap:5px;color:#059669;font-weight:800}
+@media (prefers-color-scheme:dark){#visitPop .vp-live{color:#34d399}}
+#visitPop .vp-live i{width:6px;height:6px;border-radius:50%;background:currentColor;display:inline-block}
+#visitPop .vp-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+#visitPop .vp-cell{background:rgb(15 23 42 / .04);border-radius:11px;padding:8px 9px}
+@media (prefers-color-scheme:dark){#visitPop .vp-cell{background:rgb(255 255 255 / .06)}}
+#visitPop .vp-lbl{font-size:10.5px;font-weight:600;color:var(--quiet);margin-bottom:2px}
+#visitPop .vp-val{font-size:16px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+#visitPop .vp-val small{font-size:11px;font-weight:700;color:var(--quiet);margin-left:1px}
+#visitPop .vp-foot{margin-top:8px;font-size:10px;color:var(--quiet);text-align:right;font-weight:600}
 @media (max-width:420px){
   #top .top-right{gap:5px}
-  #visitBadge{height:32px;padding:0 9px;font-size:10.5px}
+  #visitBadge{height:33px;padding:0 9px;font-size:10.5px;gap:5px}
+  #visitBadge .v-pair b{font-size:11.5px}
   #refresh{padding:0 10px 0 11px;gap:4px;font-size:12px}
   .brand{padding:8px 12px 9px}
   .brand h1{font-size:clamp(11.5px,3.4vw,15px)}
@@ -219,7 +252,22 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
       <p id="sub">전국 충전소 불러오는 중…</p>
     </div>
     <div class="top-right">
-      <button id="visitBadge" type="button" hidden aria-label="접속 통계">오늘 <b>0</b> · 전체 <b>0</b></button>
+      <button id="visitBadge" type="button" hidden aria-label="접속 통계" aria-expanded="false">
+        <span class="v-dot" aria-hidden="true"></span>
+        <span class="v-pair">오늘 <b id="vToday">0</b></span>
+        <span class="v-sep" aria-hidden="true"></span>
+        <span class="v-pair">누적 <b id="vTotal">0</b></span>
+      </button>
+      <div id="visitPop" role="dialog" aria-label="접속 통계 상세" hidden>
+        <div class="vp-head"><span>실시간 접속 통계</span><span class="vp-live"><i></i>LIVE</span></div>
+        <div class="vp-grid">
+          <div class="vp-cell"><div class="vp-lbl">오늘 방문</div><div class="vp-val"><span id="vpToday">0</span><small>명</small></div></div>
+          <div class="vp-cell"><div class="vp-lbl">오늘 조회</div><div class="vp-val"><span id="vpTodayHits">0</span><small>회</small></div></div>
+          <div class="vp-cell"><div class="vp-lbl">누적 방문</div><div class="vp-val"><span id="vpTotal">0</span><small>명</small></div></div>
+          <div class="vp-cell"><div class="vp-lbl">누적 조회</div><div class="vp-val"><span id="vpTotalHits">0</span><small>회</small></div></div>
+        </div>
+        <div class="vp-foot">KST 기준 · IP 비저장 해시 집계</div>
+      </div>
       <button id="refresh" type="button" aria-label="상태 새로고침"><span id="updated">--:--</span> 기준 <span class="spin" id="spin">↻</span></button>
     </div>
   </header>
@@ -320,11 +368,28 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
     return '오늘 방문자 ' + fmtVisitCount(VISIT.today) + '명 (조회 ' + fmtVisitCount(VISIT.today_hits) + '회) · 누적 ' +
       fmtVisitCount(VISIT.total) + '명 (총 ' + fmtVisitCount(VISIT.total_hits) + '회)';
   }
+  var visitPopEl = document.getElementById('visitPop');
   function renderVisitBadge(){
     if (!visitBadgeEl || !VISIT) return;
-    visitBadgeEl.innerHTML = '오늘 <b>' + fmtVisitCount(VISIT.today) + '</b> · 전체 <b>' + fmtVisitCount(VISIT.total) + '</b>';
+    var vt = document.getElementById('vToday');
+    var va = document.getElementById('vTotal');
+    if (vt) vt.textContent = fmtVisitCount(VISIT.today);
+    if (va) va.textContent = fmtVisitCount(VISIT.total);
+    var p1 = document.getElementById('vpToday');
+    var p2 = document.getElementById('vpTodayHits');
+    var p3 = document.getElementById('vpTotal');
+    var p4 = document.getElementById('vpTotalHits');
+    if (p1) p1.textContent = fmtVisitCount(VISIT.today);
+    if (p2) p2.textContent = fmtVisitCount(VISIT.today_hits);
+    if (p3) p3.textContent = fmtVisitCount(VISIT.total);
+    if (p4) p4.textContent = fmtVisitCount(VISIT.total_hits);
     visitBadgeEl.setAttribute('aria-label', '접속 통계 · ' + visitTooltip());
     visitBadgeEl.hidden = false;
+  }
+  function setVisitPop(open){
+    if (!visitPopEl || !visitBadgeEl) return;
+    visitPopEl.hidden = !open;
+    visitBadgeEl.setAttribute('aria-expanded', open ? 'true' : 'false');
   }
   function loadVisitStats(){
     if (!visitBadgeEl) return;
@@ -338,8 +403,17 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
       .catch(function(){ /* 통계를 못 받으면 배지를 숨긴 채 둔다 */ });
   }
   if (visitBadgeEl){
-    visitBadgeEl.addEventListener('click', function(){ if (VISIT) toast(visitTooltip()); });
-    visitBadgeEl.addEventListener('mouseenter', function(){ if (VISIT) toast(visitTooltip()); });
+    visitBadgeEl.addEventListener('click', function(e){
+      e.stopPropagation();
+      if (!VISIT) return;
+      setVisitPop(visitPopEl && visitPopEl.hidden);
+    });
+    document.addEventListener('click', function(e){
+      if (visitPopEl && !visitPopEl.hidden && !visitPopEl.contains(e.target) && e.target !== visitBadgeEl) setVisitPop(false);
+    });
+    document.addEventListener('keydown', function(e){
+      if (e.key === 'Escape') setVisitPop(false);
+    });
   }
 
   var MIN_Z = 6, MAX_Z = 15;
