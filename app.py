@@ -523,6 +523,118 @@ def favicon():
     return Response(status=204)
 
 
+# ---------- 방문 통계 (개인정보 최소 수집) ----------
+# - 원문 IP · 클라이언트 ID 는 저장하지 않는다. 날짜(KST) + 접속 식별자를 SHA-256 해시한 앞 16자리만 남긴다.
+# - 해시에 날짜가 들어가므로 날짜가 바뀌면 다른 값이 되어, 하루 안에서만 같은 방문자로 묶인다(날짜 간 추적 불가).
+# - visits_daily : (날짜, 방문자해시) 1행 = 그 날의 순 방문자 1명 · hits = 그 방문자의 조회 횟수
+# - visits_meta  : total_visitors = 전체(날짜별 순 방문자 합) · total_hits = 전체 조회 횟수
+# - /api/visit 이 호출될 때만 센다. (/healthz·/favicon.ico·/api/tile/*·/api/traffic_tile/*·/maps/* 는 세지 않음)
+VISITS_DB = os.path.join(DATA_DIR, "visits.db")
+
+
+def _visits_db():
+    con = sqlite3.connect(VISITS_DB, timeout=10, isolation_level=None)
+    con.execute("PRAGMA busy_timeout=10000")
+    try:
+        con.execute("PRAGMA journal_mode=WAL")
+        con.execute("PRAGMA synchronous=NORMAL")
+    except Exception:
+        pass
+    con.execute(
+        "CREATE TABLE IF NOT EXISTS visits_daily ("
+        " day TEXT NOT NULL,"
+        " visitor_hash TEXT NOT NULL,"
+        " hits INTEGER NOT NULL DEFAULT 1,"
+        " first_ts REAL,"
+        " last_ts REAL,"
+        " PRIMARY KEY (day, visitor_hash)"
+        ")"
+    )
+    con.execute("CREATE TABLE IF NOT EXISTS visits_meta (k TEXT PRIMARY KEY, v INTEGER NOT NULL)")
+    # 메타 값이 비어 있으면 visits_daily 로부터 한 번 채운다.
+    if con.execute("SELECT COUNT(*) FROM visits_meta WHERE k IN ('total_visitors','total_hits')").fetchone()[0] < 2:
+        row = con.execute("SELECT COUNT(*), COALESCE(SUM(hits), 0) FROM visits_daily").fetchone()
+        con.execute("INSERT OR IGNORE INTO visits_meta(k, v) VALUES('total_visitors', ?)", (int(row[0] or 0),))
+        con.execute("INSERT OR IGNORE INTO visits_meta(k, v) VALUES('total_hits', ?)", (int(row[1] or 0),))
+    return con
+
+
+def _visit_client_ip():
+    """Nginx Proxy Manager 같은 역방향 프록시 뒤에서도 실제 접속자 IP 를 얻도록 X-Forwarded-For 첫 값을 쓴다."""
+    xff = request.headers.get("X-Forwarded-For") or ""
+    if xff:
+        first = xff.split(",")[0].strip().strip('"')
+        if first:
+            return first
+    real = (request.headers.get("X-Real-IP") or "").strip()
+    if real:
+        return real
+    return (request.remote_addr or "").strip()
+
+
+def _visit_identity():
+    """브라우저 고정 ID(X-Client-Id)가 있으면 그것을, 없으면 접속 IP 를 쓴다. 저장은 해시로만 한다."""
+    cid = (request.headers.get("X-Client-Id") or "").strip()
+    if cid:
+        return "cid:" + cid[:128]
+    ip = _visit_client_ip()
+    if ip:
+        return "ip:" + ip
+    return ""
+
+
+def _visit_counts(con, day):
+    today_row = con.execute(
+        "SELECT COUNT(*), COALESCE(SUM(hits), 0) FROM visits_daily WHERE day=?", (day,)
+    ).fetchone()
+    meta = dict(con.execute("SELECT k, v FROM visits_meta").fetchall())
+    return {
+        "ok": True,
+        "today": int(today_row[0] or 0),
+        "total": int(meta.get("total_visitors") or 0),
+        "today_hits": int(today_row[1] or 0),
+        "total_hits": int(meta.get("total_hits") or 0),
+    }
+
+
+@app.route("/api/visit", methods=["GET", "POST"])
+def api_visit():
+    """페이지가 열릴 때 한 번 호출하는 방문 통계. 오늘/전체 순 방문자와 조회 횟수를 돌려준다."""
+    day = datetime.now(KST).strftime("%Y-%m-%d")
+    identity = _visit_identity() if request.method in ("GET", "POST") else ""
+    now = time.time()
+    con = _visits_db()
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        if identity:
+            vhash = hashlib.sha256((day + "|" + identity).encode("utf-8")).hexdigest()[:16]
+            ins = con.execute(
+                "INSERT OR IGNORE INTO visits_daily(day, visitor_hash, hits, first_ts, last_ts) VALUES(?,?,1,?,?)",
+                (day, vhash, now, now),
+            )
+            if ins.rowcount == 1:
+                con.execute("UPDATE visits_meta SET v = v + 1 WHERE k = 'total_visitors'")
+            else:
+                con.execute(
+                    "UPDATE visits_daily SET hits = hits + 1, last_ts = ? WHERE day = ? AND visitor_hash = ?",
+                    (now, day, vhash),
+                )
+            con.execute("UPDATE visits_meta SET v = v + 1 WHERE k = 'total_hits'")
+        con.execute("COMMIT")
+        out = _visit_counts(con, day)
+    except Exception:
+        try:
+            con.execute("ROLLBACK")
+        except Exception:
+            pass
+        out = {"ok": False, "today": 0, "total": 0, "today_hits": 0, "total_hits": 0}
+    finally:
+        con.close()
+    resp = jsonify(out)
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
 @app.get("/api/load")
 def api_load():
     # 첫 화면용 초기 응답은 64KB 제한에 맞춰 기기별 chargers 배열을 뺀 lite로; 페이지가 곧 /api/status 로 전체를 받는다

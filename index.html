@@ -57,8 +57,8 @@ button:active{transform:scale(.97)}
   display:flex;align-items:flex-start;justify-content:space-between;gap:8px;pointer-events:none}
 #top>*{pointer-events:auto}
 .brand{background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
-  border-radius:18px;padding:9px 14px 10px;box-shadow:var(--shadow);min-width:0}
-.brand h1{margin:0;font-size:clamp(12.5px,3.7vw,15px);font-weight:800;letter-spacing:-.01em;white-space:nowrap;line-height:1.3}
+  border-radius:18px;padding:9px 14px 10px;box-shadow:var(--shadow);min-width:0;overflow:hidden}
+.brand h1{margin:0;font-size:clamp(12.5px,3.7vw,15px);font-weight:800;letter-spacing:-.01em;white-space:nowrap;line-height:1.3;overflow:hidden;text-overflow:ellipsis}
 .brand p{margin:2px 0 0;font-size:11.5px;color:var(--quiet);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #refresh{flex:none;height:44px;display:inline-flex;align-items:center;gap:5px;padding:0 12px 0 13px;border-radius:999px;
   background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:var(--shadow);
@@ -66,6 +66,20 @@ button:active{transform:scale(.97)}
 #refresh .spin{display:inline-block;font-size:15px;line-height:1;transform-origin:50% 50%}
 #refresh .spin.spinning{animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
+/* 접속 통계 배지: 오른쪽 위 기준 시간(#refresh) 바로 왼쪽 */
+#top .top-right{flex:none;display:flex;align-items:center;gap:6px;min-width:0}
+#visitBadge{flex:none;height:36px;display:inline-flex;align-items:center;padding:0 11px;border-radius:999px;
+  background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:var(--shadow);
+  font-size:11.5px;font-weight:700;color:var(--text);white-space:nowrap;letter-spacing:-.01em}
+#visitBadge b{font-weight:800}
+#visitBadge[hidden]{display:none}
+@media (max-width:420px){
+  #top .top-right{gap:5px}
+  #visitBadge{height:32px;padding:0 9px;font-size:10.5px}
+  #refresh{padding:0 10px 0 11px;gap:4px;font-size:12px}
+  .brand{padding:8px 12px 9px}
+  .brand h1{font-size:clamp(11.5px,3.4vw,15px)}
+}
 
 /* filter chips + rate button */
 #filtersWrap{position:absolute;z-index:10;top:calc(env(safe-area-inset-top,0px) + 68px);left:10px;right:10px;
@@ -204,7 +218,10 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
       <h1>NACS 전국 고속도로 전기차 충전소 정보</h1>
       <p id="sub">전국 충전소 불러오는 중…</p>
     </div>
-    <button id="refresh" type="button" aria-label="상태 새로고침"><span id="updated">--:--</span> 기준 <span class="spin" id="spin">↻</span></button>
+    <div class="top-right">
+      <button id="visitBadge" type="button" hidden aria-label="접속 통계">오늘 <b>0</b> · 전체 <b>0</b></button>
+      <button id="refresh" type="button" aria-label="상태 새로고침"><span id="updated">--:--</span> 기준 <span class="spin" id="spin">↻</span></button>
+    </div>
   </header>
 
   <div id="filtersWrap">
@@ -288,6 +305,41 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
     if (typeof url === 'string' && url.indexOf('api/') === 0) h['X-Client-Id'] = CLIENT_ID;
     opts.headers = h;
     return fetch(url, opts);
+  }
+
+  // ---------- 접속 통계 배지 (오늘 N · 전체 M) ----------
+  // 페이지를 열 때 api/visit 을 한 번만 호출한다. (타일·교통·차량 요청은 서버에서 세지 않음)
+  var visitBadgeEl = document.getElementById('visitBadge');
+  var VISIT = null;
+  function fmtVisitCount(n){
+    n = Math.max(0, Math.floor(Number(n) || 0));
+    try { return n.toLocaleString('ko-KR'); } catch (e) { return String(n); }
+  }
+  function visitTooltip(){
+    if (!VISIT) return '';
+    return '오늘 방문자 ' + fmtVisitCount(VISIT.today) + '명 (조회 ' + fmtVisitCount(VISIT.today_hits) + '회) · 누적 ' +
+      fmtVisitCount(VISIT.total) + '명 (총 ' + fmtVisitCount(VISIT.total_hits) + '회)';
+  }
+  function renderVisitBadge(){
+    if (!visitBadgeEl || !VISIT) return;
+    visitBadgeEl.innerHTML = '오늘 <b>' + fmtVisitCount(VISIT.today) + '</b> · 전체 <b>' + fmtVisitCount(VISIT.total) + '</b>';
+    visitBadgeEl.setAttribute('aria-label', '접속 통계 · ' + visitTooltip());
+    visitBadgeEl.hidden = false;
+  }
+  function loadVisitStats(){
+    if (!visitBadgeEl) return;
+    apiFetch('api/visit', { cache: 'no-store' })
+      .then(function(r){ if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+      .then(function(j){
+        if (!j || !j.ok) return;
+        VISIT = j;
+        renderVisitBadge();
+      })
+      .catch(function(){ /* 통계를 못 받으면 배지를 숨긴 채 둔다 */ });
+  }
+  if (visitBadgeEl){
+    visitBadgeEl.addEventListener('click', function(){ if (VISIT) toast(visitTooltip()); });
+    visitBadgeEl.addEventListener('mouseenter', function(){ if (VISIT) toast(visitTooltip()); });
   }
 
   var MIN_Z = 6, MAX_Z = 15;
@@ -1991,6 +2043,7 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
     lastFetch = Date.now();
     redraw();
     fetchVehicle();
+    loadVisitStats();
   }
 
   init();
