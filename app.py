@@ -36,12 +36,15 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
-REST_INFO_PATH = os.path.join(_HERE, "rest_info.json")
 try:
-    with open(REST_INFO_PATH, "r", encoding="utf-8") as _rf:
-        REST_INFO = json.load(_rf)
+    from rest_info import REST_INFO  # rest_info.py (휴게소 편의시설·운영시간·충전 제한, 2027-01-01 공공데이터)
 except Exception:
-    REST_INFO = {}
+    REST_INFO_PATH = os.path.join(_HERE, "rest_info.json")
+    try:
+        with open(REST_INFO_PATH, "r", encoding="utf-8") as _rf:
+            REST_INFO = json.load(_rf)
+    except Exception:
+        REST_INFO = {}
 
 DATA_DIR = os.environ.get("DATA_DIR", "/data")
 os.makedirs(DATA_DIR, exist_ok=True)

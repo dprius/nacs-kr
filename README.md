@@ -9,7 +9,7 @@
 | `app.py` | Flask 백엔드 (충전 상태, 테슬라 빈자리, 교통 타일, 타일 프록시, Tessie 차량 상태, 방문 통계 `/api/visit`) |
 | `highway_traffic.py`, `traffic_geo.py` | 한국도로공사 실시간 교통 오버레이 타일 + 내장 노선 형상 |
 | `index.html` | 지도 화면 (프런트엔드) |
-| `rest_info.json` | 휴게소 편의시설·운영시간(음식점·카페·편의점)·충전 제한 안내 (한국도로공사 고속도로 공공데이터 2027-01-01 조회, `/api/restinfo`) |
+| `rest_info.py` | 휴게소 편의시설·운영시간(음식점·카페·편의점)·충전 제한 안내 (한국도로공사 고속도로 공공데이터 2027-01-01 조회, `/api/restinfo`) |
 | `requirements.txt`, `Dockerfile` | 파이썬 3.12 + gunicorn 이미지 |
 | `docker-compose.yml` | Container Manager 프로젝트 정의 |
 | `.env.example`, `.dockerignore` | 선택 설정 템플릿 / 이미지 제외 목록 |
