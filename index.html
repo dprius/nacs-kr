@@ -1,0 +1,2000 @@
+<!doctype html>
+<!-- NACS V2 전국 고속도로 전기차 충전소 정보 · 5개 사업자 + SK일렉링크 DC콤보 휴게소 68곳 + 내 차(Tessie) -->
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>NACS V2 전국 고속도로 전기차 충전소 정보</title>
+<style>
+:root{
+  color-scheme: light dark;
+  --ground:#F6F7F9;
+  --card:#FFFFFF;
+  --fill:#F3F4F6;
+  --text:#111214;
+  --quiet:#60656D;
+  --faint:#9AA0A8;
+  --key:#111214;
+  --on-key:#FFFFFF;
+  --glass:rgba(255,255,255,.9);
+  --sheet:#FFFFFF;
+  --hair:rgba(17,18,20,.10);
+  --shadow:0 2px 12px rgb(0 0 0/.10);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --ground:#101114;
+    --card:#1B1D22;
+    --fill:rgba(255,255,255,.07);
+    --text:#F4F5F7;
+    --quiet:#B6BAC4;
+    --faint:#7E8490;
+    --key:#F4F5F7;
+    --on-key:#111214;
+    --glass:rgba(27,29,34,.9);
+    --sheet:#1B1D22;
+    --hair:rgba(255,255,255,.12);
+    --shadow:0 2px 14px rgb(0 0 0/.45);
+  }
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:var(--ground);color:var(--text);
+  font-family:Pretendard,system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;
+  font-variant-numeric:tabular-nums;word-break:keep-all;overflow-wrap:break-word}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;transition:transform .12s ease-out,opacity .12s ease-out}
+button:active{transform:scale(.97)}
+#app{position:fixed;inset:0;overflow:hidden;background:var(--ground)}
+#tiles,#trafC,#pins{position:absolute;inset:0;width:100%;height:100%;display:block}
+#tiles{z-index:1}
+#trafC{z-index:1;pointer-events:none}
+#pins{z-index:2;touch-action:none}
+@media (prefers-color-scheme: dark){
+  #tiles{filter:invert(1) hue-rotate(180deg) brightness(.82) contrast(1.05) saturate(.85)}
+}
+
+/* header */
+#top{position:absolute;z-index:10;top:calc(env(safe-area-inset-top,0px) + 10px);left:10px;right:10px;
+  display:flex;align-items:flex-start;justify-content:space-between;gap:8px;pointer-events:none}
+#top>*{pointer-events:auto}
+.brand{background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border-radius:18px;padding:9px 14px 10px;box-shadow:var(--shadow);min-width:0}
+.brand h1{margin:0;font-size:clamp(12.5px,3.7vw,15px);font-weight:800;letter-spacing:-.01em;white-space:nowrap;line-height:1.3}
+.brand p{margin:2px 0 0;font-size:11.5px;color:var(--quiet);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#refresh{flex:none;height:44px;display:inline-flex;align-items:center;gap:5px;padding:0 12px 0 13px;border-radius:999px;
+  background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:var(--shadow);
+  font-size:12.5px;font-weight:700;color:var(--text);white-space:nowrap}
+#refresh .spin{display:inline-block;font-size:15px;line-height:1;transform-origin:50% 50%}
+#refresh .spin.spinning{animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* filter chips + rate button */
+#filtersWrap{position:absolute;z-index:10;top:calc(env(safe-area-inset-top,0px) + 68px);left:10px;right:10px;
+  display:flex;align-items:center;gap:6px;pointer-events:none;transition:opacity .15s ease-out}
+#filtersWrap>*{pointer-events:auto}
+#filters{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:5px 6px;overflow:visible;padding:2px 0}
+.fchip{flex:none;height:30px;padding:0 9px;border-radius:999px;background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  box-shadow:0 1px 6px rgb(0 0 0/.10);font-size:12px;font-weight:700;color:var(--text);display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.fchip i{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none}
+.fchip .fcnt{font-weight:700;font-size:11.5px;color:var(--quiet)}
+.fchip.active{background:var(--key);color:var(--on-key)}
+.fchip.active .fcnt{color:inherit;opacity:.75}
+body.sheet-open #filtersWrap{opacity:0;pointer-events:none}
+body.sheet-open #filtersWrap>*{pointer-events:none}
+
+/* my car bar */
+#carBar{position:absolute;z-index:10;top:calc(env(safe-area-inset-top,0px) + 142px);left:10px;max-width:calc(100% - 20px);height:36px;
+  padding:0 13px 0 7px;border-radius:999px;background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  box-shadow:var(--shadow);display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:700;color:var(--text);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .15s ease-out}
+#carBar[hidden]{display:none}
+#carBar .cartag{flex:none;font-size:10.5px;font-weight:800;color:var(--on-key);background:var(--key);border-radius:999px;padding:3px 7px}
+#carBar .carrow{min-width:0;overflow:hidden;text-overflow:ellipsis}
+body.sheet-open #carBar{opacity:0;pointer-events:none}
+
+/* legend + attribution */
+#legend{position:absolute;z-index:9;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 68px);
+  display:flex;flex-wrap:wrap;align-items:center;gap:4px 9px;background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  border-radius:16px;padding:6px 11px;font-size:10.5px;font-weight:600;color:var(--text);pointer-events:none;
+  box-shadow:0 1px 6px rgb(0 0 0/.08);line-height:1.3;width:fit-content;max-width:calc(100% - 24px);transition:opacity .15s ease-out}
+#legend b{font-weight:800}
+#legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:-.5px}
+#attrib{position:absolute;z-index:9;left:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 108px);
+  font-size:10px;line-height:1.3;color:#3a3d42;background:rgba(255,255,255,.78);padding:2px 6px;border-radius:6px;transition:opacity .15s ease-out}
+#attrib a{color:inherit;text-decoration:none}
+@media (prefers-color-scheme: dark){#attrib{color:#cfd3da;background:rgba(20,22,26,.72)}}
+#quickBar{position:absolute;z-index:10;left:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 132px);
+  display:flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:calc(100% - 76px);transition:opacity .15s ease-out}
+#quickBar .fchip{box-shadow:var(--shadow)}
+
+/* bottom controls */
+#bottom{position:absolute;z-index:10;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);
+  display:flex;justify-content:space-between;align-items:flex-end;gap:8px;pointer-events:none;transition:opacity .15s ease-out}
+#bottom>*{pointer-events:auto}
+.b-left{display:flex;align-items:center;gap:8px;min-width:0}
+.chip{height:44px;padding:0 15px;border-radius:999px;background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  font-size:13.5px;font-weight:700;box-shadow:var(--shadow);color:var(--text);display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.chip.primary{background:var(--key);color:var(--on-key)}
+.chip.busy{opacity:.6}
+.b-right{display:flex;flex-direction:column;gap:6px}
+.zbtn{width:44px;height:44px;border-radius:14px;background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  box-shadow:var(--shadow);font-size:20px;font-weight:600;color:var(--text);display:flex;align-items:center;justify-content:center;line-height:1}
+body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.sheet-open #quickBar{opacity:0;pointer-events:none}
+
+/* toast */
+#toast{position:absolute;z-index:40;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 178px);transform:translate(-50%,8px);
+  background:rgba(17,18,20,.93);color:#fff;font-size:13px;font-weight:600;line-height:1.35;padding:10px 16px;border-radius:18px;
+  opacity:0;pointer-events:none;transition:opacity .18s ease-out,transform .18s ease-out;max-width:calc(100% - 28px);text-align:center;box-shadow:0 8px 24px rgb(0 0 0/.25)}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+@media (prefers-color-scheme: dark){#toast{background:#F4F5F7;color:#111214}}
+
+/* bottom sheet */
+#sheet{position:absolute;z-index:30;left:0;right:0;bottom:0;background:var(--sheet);border-radius:24px 24px 0 0;
+  box-shadow:0 -10px 34px rgb(0 0 0/.2);transform:translateY(106%);transition:transform .22s ease-out;
+  max-height:82vh;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:4px 0 calc(env(safe-area-inset-bottom,0px) + 14px);
+  will-change:transform;overscroll-behavior:contain}
+#sheet.open{transform:translateY(0)}
+#sheet::before{content:"";display:block;width:38px;height:4px;border-radius:2px;background:var(--hair);margin:6px auto 0}
+.sheet-inner{padding:8px 18px 0}
+.s-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding-top:8px}
+.s-route{margin:0 0 3px;font-size:12px;font-weight:700;color:var(--quiet)}
+.s-title h2{margin:0;font-size:20px;line-height:1.25;font-weight:800;letter-spacing:-.02em;text-wrap:balance}
+.s-title{min-width:0}
+.close{flex:none;width:44px;height:44px;margin:-10px -10px 0 0;border-radius:999px;background:var(--fill);color:var(--quiet);
+  font-size:15px;display:flex;align-items:center;justify-content:center}
+.s-dist{margin:8px 0 0;font-size:13px;font-weight:700;color:var(--text)}
+.stats{display:flex;gap:8px;margin-top:14px}
+.stat{flex:1;min-width:0;background:var(--fill);border-radius:14px;padding:10px 12px 11px}
+.stat span{display:block;font-size:11.5px;font-weight:600;color:var(--quiet);white-space:nowrap}
+.stat b{display:block;margin-top:3px;font-size:26px;font-weight:800;line-height:1.1;letter-spacing:-.02em;color:var(--text)}
+.stat b i{font-style:normal;font-size:16px;font-weight:700;color:var(--quiet)}
+.stat b.small{font-size:17px;line-height:1.35;letter-spacing:-.01em}
+
+/* price */
+.price{display:flex;gap:8px;margin-top:12px}
+.pcell{flex:1;min-width:0;background:var(--fill);border-radius:14px;padding:10px 12px 11px}
+.pcell span{display:block;font-size:11.5px;font-weight:600;color:var(--quiet)}
+.pcell b{display:block;margin-top:2px;font-size:21px;font-weight:800;line-height:1.15;letter-spacing:-.02em;color:var(--text)}
+.pcell b i{font-style:normal;font-size:12px;font-weight:700;color:var(--quiet);margin-left:2px}
+.pnote{margin:8px 0 0;font-size:11.5px;line-height:1.5;color:var(--quiet)}
+
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.c{display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:600;
+  background:var(--fill);color:var(--text);white-space:nowrap}
+.c b{font-weight:800}
+.c::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#9aa0a8}
+.c.chg::before{background:#dc2626}
+.c.free::before{background:#16a34a}
+.c.fault::before{background:#b45309}
+.c.unk::before{background:#9aa0a8}
+.s-addr{margin:12px 0 0;font-size:13px;line-height:1.45;color:var(--text)}
+.s-foot{margin:8px 0 0;font-size:11.5px;line-height:1.5;color:var(--quiet)}
+.rows{margin-top:6px;display:flex;flex-direction:column}
+.row{display:flex;align-items:center;gap:12px;min-height:58px;width:100%;padding:5px 4px;text-align:left;border-radius:12px}
+.row:active{background:var(--fill)}
+.badge{flex:none;min-width:56px;height:32px;padding:0 8px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;
+  font-size:14px;font-weight:800;color:#fff;letter-spacing:-.01em;white-space:nowrap}
+.c.t-open::before{background:#7c3aed}.c.t-only::before{background:#9f1239}.c.t-info::before{background:#6b7280}
+.row-main{min-width:0;display:flex;flex-direction:column}
+.row-main b{font-size:15px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row-main small{margin-top:2px;font-size:12px;color:var(--quiet);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* rate sheet */
+.rate-card{padding:14px 0 12px;border-top:1px solid var(--hair)}
+.rate-card:first-child{border-top:0}
+.rate-head{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:800;letter-spacing:-.01em}
+.rate-head i{display:inline-block;width:11px;height:11px;border-radius:50%;flex:none}
+.rate-rows{margin-top:8px}
+.rate-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:5px 0;font-size:13px}
+.rate-row span{color:var(--quiet);font-weight:600;min-width:0;line-height:1.4}
+.rate-row b{font-weight:800;white-space:nowrap;text-align:right;color:var(--text)}
+.rate-notes{margin:6px 0 0;padding:0;list-style:none;font-size:11.5px;line-height:1.5;color:var(--quiet)}
+.rate-notes li{padding-left:9px;position:relative}
+.rate-notes li::before{content:"";position:absolute;left:0;top:6px;width:4px;height:4px;border-radius:50%;background:var(--faint)}
+.rate-foot{margin:14px 0 2px;padding-top:12px;border-top:1px solid var(--hair);font-size:11px;line-height:1.55;color:var(--quiet)}
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="tiles"></canvas>
+  <canvas id="trafC"></canvas>
+  <canvas id="pins"></canvas>
+
+  <header id="top">
+    <div class="brand">
+      <h1>NACS V2 전국 고속도로 전기차 충전소 정보</h1>
+      <p id="sub">전국 충전소 불러오는 중…</p>
+    </div>
+    <button id="refresh" type="button" aria-label="상태 새로고침"><span id="updated">--:--</span> 기준 <span class="spin" id="spin">↻</span></button>
+  </header>
+
+  <div id="filtersWrap">
+    <div id="filters" role="group" aria-label="충전소 필터">
+      <button class="fchip active" type="button" data-filter="all">전체 <span class="fcnt" data-cnt="all"></span></button>
+      <button class="fchip" type="button" data-filter="tesla"><i style="background:#7c3aed"></i>테슬라 <span class="fcnt" data-cnt="tesla"></span></button>
+      <button class="fchip" type="button" data-filter="sk"><i style="background:#15803d"></i>SK일렉링크 <span class="fcnt" data-cnt="sk"></span></button>
+      <button class="fchip" type="button" data-filter="skg"><i style="background:#0f766e"></i>SK시그넷 <span class="fcnt" data-cnt="skg"></span></button>
+      <button class="fchip" type="button" data-filter="water"><i style="background:#0369a1"></i>워터 <span class="fcnt" data-cnt="water"></span></button>
+      <button class="fchip" type="button" data-filter="chaevi"><i style="background:#c2410c"></i>채비 <span class="fcnt" data-cnt="chaevi"></span></button>
+    </div>
+  </div>
+
+  <button id="carBar" type="button" hidden aria-label="내 차 상태 보기"></button>
+
+  <div id="legend">
+    <b>핀 숫자 = 충전 중/전체</b>
+    <span><i style="background:#7c3aed"></i>테슬라</span>
+    <span><i style="background:#15803d"></i>SK일렉링크</span>
+    <span><i style="background:#4d7c0f"></i>SK일렉링크 DC(CCS1)</span>
+    <span><i style="background:#0f766e"></i>SK시그넷</span>
+    <span><i style="background:#0369a1"></i>워터</span>
+    <span><i style="background:#c2410c"></i>채비</span>
+    <span><i style="background:#b91c1c"></i>만차</span>
+    <span><i style="background:#4b5563"></i>미지원·확인 불가</span>
+  </div>
+  <div id="quickBar" role="group" aria-label="빠른 필터">
+    <button class="fchip" type="button" id="nacsOnlyBtn" aria-pressed="false" style="border-style:dashed">NACS만</button>
+    <button class="fchip" type="button" data-dir="up" aria-pressed="false" style="border-style:dashed">↑ 상행</button>
+    <button class="fchip" type="button" data-dir="down" aria-pressed="false" style="border-style:dashed">↓ 하행</button>
+  </div>
+  <div id="attrib">지도 © Google · fallback OSM · 교통 © 한국도로공사</div>
+
+  <div id="bottom">
+    <div class="b-left">
+      <button id="locBtn" class="chip primary" type="button">내 위치</button>
+      <button id="listBtn" class="chip" type="button">목록</button>
+      <button id="allBtn" class="chip" type="button">전국</button>
+      <button id="trafBtn" class="chip" type="button" aria-pressed="false" style="display:none">교통</button>
+      <button id="chgBtn" class="chip" type="button">변경</button>
+    </div>
+    <div class="b-right">
+      <button id="zin" class="zbtn" type="button" aria-label="확대">＋</button>
+      <button id="zout" class="zbtn" type="button" aria-label="축소">－</button>
+    </div>
+  </div>
+
+  <div id="toast" role="status"></div>
+
+  <section id="sheet" aria-live="polite">
+    <div class="sheet-inner" id="sheetBody"></div>
+  </section>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  // ---------- standalone: 브라우저별 고정 클라이언트 ID (Tessie 토큰 분리 저장용) ----------
+  var CLIENT_ID = (function(){
+    try {
+      var k = 'nacs_client_id';
+      var v = localStorage.getItem(k);
+      if (!v){
+        v = (window.crypto && typeof window.crypto.randomUUID === 'function')
+          ? window.crypto.randomUUID()
+          : ('cid-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10));
+        localStorage.setItem(k, v);
+      }
+      return v;
+    } catch (e) {
+      return 'cid-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+    }
+  })();
+  // 같은 오리진의 api/ 요청에만 X-Client-Id 를 붙인다. 외부 도메인으로는 보내지 않는다.
+  function apiFetch(url, opts){
+    opts = opts || {};
+    var h = {};
+    var src = opts.headers || {};
+    for (var k in src){ if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k]; }
+    if (typeof url === 'string' && url.indexOf('api/') === 0) h['X-Client-Id'] = CLIENT_ID;
+    opts.headers = h;
+    return fetch(url, opts);
+  }
+
+  var MIN_Z = 6, MAX_Z = 15;
+  var KR_LAT = 36.2, KR_LNG = 127.85;
+  var TILE = 256;
+  var TTL_MS = 60000;
+
+  var app = document.getElementById('app');
+  var tilesC = document.getElementById('tiles');
+  var pinsC = document.getElementById('pins');
+  var trafC = document.getElementById('trafC');
+  var tctx = tilesC.getContext('2d');
+  var xctx = trafC.getContext('2d');
+  var pctx = pinsC.getContext('2d');
+  var sheetEl = document.getElementById('sheet');
+  var sheetBody = document.getElementById('sheetBody');
+  var updatedEl = document.getElementById('updated');
+  var subEl = document.getElementById('sub');
+  var spinEl = document.getElementById('spin');
+  var locBtn = document.getElementById('locBtn');
+  var chgBtn = document.getElementById('chgBtn');
+  var toastEl = document.getElementById('toast');
+  var carBar = document.getElementById('carBar');
+  var CAR = null;
+  var carFetchAt = 0;
+
+  var NACS_CHANGELOG = {
+    checked_at: '2027-01-01 11:35',
+    has_changes: true,
+    items: [
+      { date: '2027-01-01', tag: '신규', text: 'NACS V2 생성 — 기존 앱 복제(테슬라 15 · SK일렉링크 19 · SK시그넷 14 · 워터 66 · 채비 22 = 136곳 · NACS 461기 그대로)' },
+      { date: '2027-01-01', tag: '신규', text: 'SK일렉링크 고속도로 본선 휴게소 DC콤보(CCS1) 전용 충전소 68곳 · 253기 추가 (NACS 미지원 · 테슬라 차량은 CCS1 어댑터 필요 · 군위(부산) 1곳 실시간 미지원)' },
+      { date: '2027-01-01', tag: '기준', text: 'SK일렉링크 NACS는 19곳 · 103기 그대로 — 2027-01-01 환경부 공공데이터 기준 추가 NACS 개통 없음 · V2 전체 204곳 · NACS 461기 + DC콤보 253기' },
+      { date: '2027-01-01', tag: '기능', text: 'SK일렉링크 DC콤보 전용 휴게소는 핀에 DC 표시(연두색) · 상세 시트에 DC콤보 전용(NACS 미지원)·요금 구분(도로공사 347.2/399.3원 · 민자 391/590원) 표시' },
+      { date: '2027-01-01', tag: '신규', text: '추가 지점(68곳): 경주휴게소 (부산) · 기흥휴게소 (부산) · 망향휴게소 (부산) · 서울만남휴게소 (부산) · 신탄진휴게소 (서울) · 언양휴게소 (서울) · 입장휴게소 (서울) · 죽암휴게소 (부산) · 청주휴게소 (서울) · 칠곡휴게소 (서울) · 김해금관가야휴게소 (창원) · 사천휴게소 (부산) · 사천휴게소 (순천) · 영산 휴게소 (창원) · 진주휴게소 (부산) · 진주휴게소(부산) 외부 반려견 공원 주차장 · 함안휴게소 (순천) · 공주휴게소 (대전) · 문의청남대휴게소 (영덕) · 문의청남대휴게소 (청주) · 청송휴게소 (영덕) · 청송휴게소 (청주) · 영천휴게소 (대구) · 영천휴게소 (포항) · 옥계휴게소 (속초) · 함평나비휴게소 (광주) · 군위영천휴게소 (영천) · 낙동강구미휴게소 (상행) · 낙동강의성휴게소 (하행) · 삼국유사군위휴게소 (상주) · 내린천휴게소 (양양) · 홍천휴게소 (서울) · 고창고인돌휴게소 (시흥) · 서산휴게소 (목포) · 서산휴게소 (시흥) · 서천휴게소 (목포) · 홍성휴게소 (서울) · 별내휴게소 · 의정부휴게소 · 서하남 간이 휴게소 (판교) · 오수휴게소 (순천) · 오수휴게소 (완주) · 황전휴게소 (순천) · 황전휴게소 (전주) · 대관령 강릉휴게소 (강릉) · 대관령 강릉휴게소 (인천) · 문막휴게소 (인천) · 여주휴게소 (강릉) · 여주휴게소 (인천) · 이천휴게소 (하남) · 횡성휴게소 (인천) · 오창휴게소 (하남) · 괴산휴게소 (창원) · 남성주휴게소 (양평) · 문경휴게소 (창원) · 선산휴게소 (양평) · 군위휴게소 (부산) · 동명휴게소 (춘천) · 홍천강휴게소 (춘천) · 고성공룡나라휴게소 (대전) · 고성공룡나라휴게소 (통영) · 금산인삼랜드휴게소 (통영) · 덕유산휴게소 (통영) · 덕유산휴게소 (하남) · 송산포도휴게소(시흥방향) · 송산포도휴게소(평택방향) · 울주휴게소 (울산) · 울주휴게소 (함양)' }
+    ]
+  };
+  function updateChgBadge(){
+    if (!chgBtn) return;
+    if (NACS_CHANGELOG.has_changes){
+      chgBtn.innerHTML = '변경 <i style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#ef4444;margin-left:3px;vertical-align:middle"></i>';
+    } else {
+      chgBtn.textContent = '변경';
+    }
+  }
+  function openChangelogSheet(){
+    var items = (NACS_CHANGELOG.items || []).map(function(it){
+      var bg = it.tag === '신규' ? '#dcfce7' : (it.tag === '요금' ? '#fef3c7' : (it.tag === '종료' ? '#fee2e2' : '#e2e8f0'));
+      var fg = it.tag === '신규' ? '#166534' : (it.tag === '요금' ? '#92400e' : (it.tag === '종료' ? '#991b1b' : '#334155'));
+      return '<div style="padding:10px 0;border-bottom:1px solid rgba(148,163,184,.25)">' +
+        '<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">' +
+          '<span style="font-size:11px;font-weight:700;padding:2px 6px;border-radius:6px;background:' + bg + ';color:' + fg + '">' + esc(it.tag) + '</span>' +
+          '<span style="font-size:12px;color:#64748b">' + esc(it.date) + '</span>' +
+        '</div>' +
+        '<div style="font-size:13px;line-height:1.45">' + esc(it.text) + '</div>' +
+      '</div>';
+    }).join('');
+    sheetBody.innerHTML =
+      '<div class="s-head">' +
+        '<div class="s-title"><p class="s-route">매일 06:30 자동 점검 · 최근 확인 ' + esc(NACS_CHANGELOG.checked_at) + '</p><h2>충전소 목록 · 요금 변경사항</h2></div>' +
+        '<button class="close" type="button" data-close aria-label="닫기">✕</button>' +
+      '</div>' +
+      '<div style="margin-top:6px">' + (items || '<p style="font-size:13px;color:#64748b">아직 기록된 변경사항이 없어요.</p>') + '</div>' +
+      '<p class="s-foot">신규 고속도로 NACS 개통 · 철거 · 요금 변동 · 실시간 지원 추가 시 <b>변경</b> 버튼에 빨간 점이 표시돼요.</p>';
+    sheet = { type: 'changelog' };
+    state.sel = null;
+    openSheet();
+    redraw();
+  }
+  updateChgBadge();
+  if (chgBtn) chgBtn.addEventListener('click', openChangelogSheet);
+  var carLoading = false;
+
+  var BRANDS = {
+    tesla:  { label: '테슬라',    color: '#7c3aed', full: '#9f1239', tag: '테슬라 슈퍼차저' },
+    sk:     { label: 'SK일렉링크', color: '#15803d', full: '#b91c1c', tag: 'SK일렉링크' },
+    skg:    { label: 'SK시그넷',   color: '#0f766e', full: '#b91c1c', tag: 'SK시그넷' },
+    water:  { label: '워터',      color: '#0369a1', full: '#b91c1c', tag: '워터' },
+    chaevi: { label: '채비',      color: '#c2410c', full: '#b91c1c', tag: '채비' }
+  };
+  var BRAND_ORDER = ['tesla', 'sk', 'skg', 'water', 'chaevi'];
+  var GRAY = '#4b5563';
+  var CCS_COLOR = '#4d7c0f';
+
+  var state = { lat: KR_LAT, lng: KR_LNG, z: 6.7, me: null, sel: null, filter: 'all' };
+  var STATIONS = [];
+  var meta = { updated: '', tesla_updated: '', partial: 0, down: false, tesla_down: false };
+  var sheet = null;
+  var hits = [];
+  var W = 1, H = 1, DPR = 1;
+  var lastFetch = 0;
+  var locating = false;
+  var toastTimer = 0;
+  var raf = 0;
+
+  var ST_LABEL = { charging: '충전 중', available: '빈자리', fault: '점검·고장', unknown: '확인 불가' };
+  var ST_CLASS = { charging: 'chg', available: 'free', fault: 'fault', unknown: 'unk' };
+
+  function brandOf(s){ return BRANDS[s.brand] || BRANDS.sk; }
+
+  // ---------- projection ----------
+  function lngToX(lng, z){ return (lng + 180) / 360 * TILE * Math.pow(2, z); }
+  function latToY(lat, z){
+    var s = Math.sin(lat * Math.PI / 180);
+    s = Math.max(-0.9999, Math.min(0.9999, s));
+    return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * TILE * Math.pow(2, z);
+  }
+  function xToLng(x, z){ return x / (TILE * Math.pow(2, z)) * 360 - 180; }
+  function yToLat(y, z){
+    var n = Math.PI - 2 * Math.PI * y / (TILE * Math.pow(2, z));
+    return 180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
+  }
+  function toScreen(lat, lng){
+    var cx = lngToX(state.lng, state.z), cy = latToY(state.lat, state.z);
+    return { x: W / 2 + lngToX(lng, state.z) - cx, y: H / 2 + latToY(lat, state.z) - cy };
+  }
+  function clamp(v, a, b){ return Math.max(a, Math.min(b, v)); }
+  function clampView(){
+    state.z = clamp(state.z, MIN_Z, MAX_Z);
+    state.lat = clamp(state.lat, 33.2, 39.2);
+    state.lng = clamp(state.lng, 124.3, 131.9);
+  }
+  function fitKorea(){
+    state.lat = KR_LAT; state.lng = KR_LNG;
+    var fits = Math.log(W / 4.9 * 360 / TILE) / Math.LN2;
+    state.z = clamp(fits, MIN_Z, 8);
+  }
+  function haversine(a, b){
+    var R = 6371;
+    var dLat = (b.lat - a.lat) * Math.PI / 180;
+    var dLng = (b.lng - a.lng) * Math.PI / 180;
+    var la1 = a.lat * Math.PI / 180, la2 = b.lat * Math.PI / 180;
+    var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(la1) * Math.cos(la2) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+  function fmtDist(km){
+    if (!isFinite(km)) return '';
+    if (km < 1) return Math.round(km * 1000) + 'm';
+    if (km < 10) return km.toFixed(1) + 'km';
+    return Math.round(km) + 'km';
+  }
+  function esc(v){
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function(ch){
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch];
+    });
+  }
+  function byId(id){
+    for (var i = 0; i < STATIONS.length; i++){ if (STATIONS[i].id === id) return STATIONS[i]; }
+    return null;
+  }
+  function stationDirKind(s){
+    var route = String((s && s.route) || '');
+    var d = String((s && s.dir) || '').replace(/\s*방향\s*$/, '').trim();
+    var name = String((s && s.name) || '');
+    if (!d){
+      var m = name.match(/\(([^)]+)\)/);
+      if (m) d = m[1].replace(/\s*방향\s*$/, '').trim();
+      else {
+        var m2 = name.match(/([가-힣]+)방향/);
+        if (m2) d = m2[1].trim();
+      }
+    }
+    if (!d || d === '양방향' || route.indexOf('순환') >= 0) return 'both';
+    if (d === '상행') return 'up';
+    if (d === '하행') return 'down';
+    if (route.indexOf('서울양양') >= 0){
+      if (d === '서울') return 'up';
+      return 'down';
+    }
+    if (route.indexOf('영동') >= 0){
+      if (d === '인천' || d === '하남' || d === '춘천') return 'up';
+      return 'down';
+    }
+    if (route.indexOf('남해') >= 0){
+      if (d === '순천' || d === '목포') return 'up';
+      return 'down';
+    }
+    if (route.indexOf('광주대구') >= 0){
+      if (d === '광주') return 'up';
+      return 'down';
+    }
+    if (route.indexOf('대구포항') >= 0){
+      if (d === '대구') return 'up';
+      return 'down';
+    }
+    if (route.indexOf('동해') >= 0){
+      if (d === '속초') return 'up';
+      return 'down';
+    }
+    if (/^(서울|인천|하남|시흥|천안|양평|평택|대전|청주|당진|문산|익산|완주|전주|새만금|함양|상주|춘천)$/.test(d)) return 'up';
+    if (/^(부산|서부산|기장|목포|창원|강릉|양양|삼척|통영|영덕|울산|제천|논산|남이|영천|포항|순천)$/.test(d)) return 'down';
+    return 'both';
+  }
+  function baseStations(){
+    var dir = state.dir || 'all';
+    if (!state.nacsOnly && dir === 'all') return STATIONS;
+    var out = [];
+    for (var i = 0; i < STATIONS.length; i++){
+      var st = STATIONS[i];
+      if (state.nacsOnly && st.plug === 'ccs') continue;
+      if (dir !== 'all'){
+        var k = stationDirKind(st);
+        if (k !== dir && k !== 'both') continue;
+      }
+      out.push(st);
+    }
+    return out;
+  }
+  function updateCountsAndSub(){
+    var base = baseStations();
+    var cnt = {}, tot = {};
+    for (var b = 0; b < BRAND_ORDER.length; b++){ cnt[BRAND_ORDER[b]] = 0; tot[BRAND_ORDER[b]] = 0; }
+    var allTot = 0, ccsTot = 0;
+    for (var i = 0; i < base.length; i++){
+      var st = base[i];
+      var k = st.brand || 'sk';
+      if (cnt[k] == null){ cnt[k] = 0; tot[k] = 0; }
+      cnt[k]++; tot[k] += st.total;
+      if (st.plug === 'ccs') ccsTot += st.total; else allTot += st.total;
+    }
+    var counts = document.querySelectorAll('#filters [data-cnt]');
+    for (var c = 0; c < counts.length; c++){
+      var key = counts[c].getAttribute('data-cnt');
+      counts[c].textContent = key === 'all' ? String(base.length) : String(cnt[key] || 0);
+    }
+    var delay = (meta.down && meta.tesla_down) ? ' · 갱신 지연' : (meta.down || meta.tesla_down || meta.partial ? ' · 일부 지연' : '');
+    var dirTxt = state.dir === 'up' ? ' · 상행' : (state.dir === 'down' ? ' · 하행' : '');
+    subEl.textContent = '총 ' + base.length + '곳 · NACS ' + allTot + '기' + (ccsTot ? ' + DC콤보 ' + ccsTot + '기' : '') + dirTxt + delay;
+  }
+  var dirBtns = document.querySelectorAll('#quickBar [data-dir]');
+  function syncDirBtns(){
+    for (var i = 0; i < dirBtns.length; i++){
+      var on = dirBtns[i].getAttribute('data-dir') === (state.dir || 'all');
+      dirBtns[i].classList.toggle('active', on);
+      dirBtns[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+      dirBtns[i].style.borderStyle = on ? 'solid' : 'dashed';
+    }
+  }
+  for (var di = 0; di < dirBtns.length; di++){
+    dirBtns[di].addEventListener('click', function(){
+      var pick = this.getAttribute('data-dir');
+      state.dir = (state.dir === pick) ? 'all' : pick;
+      syncDirBtns();
+      trafficCache = {};
+      updateCountsAndSub();
+      if (sheet && sheet.type === 'list') fillList();
+      redraw();
+    });
+  }
+  var nacsOnlyBtn = document.getElementById('nacsOnlyBtn');
+  if (nacsOnlyBtn){
+    nacsOnlyBtn.addEventListener('click', function(){
+      state.nacsOnly = !state.nacsOnly;
+      nacsOnlyBtn.classList.toggle('active', state.nacsOnly);
+      nacsOnlyBtn.setAttribute('aria-pressed', state.nacsOnly ? 'true' : 'false');
+      nacsOnlyBtn.style.borderStyle = state.nacsOnly ? 'solid' : 'dashed';
+      updateCountsAndSub();
+      if (sheet && sheet.type === 'list') fillList();
+      else if (sheet && sheet.type === 'station'){
+        var cur = byId(sheet.id);
+        if (cur && state.nacsOnly && cur.plug === 'ccs') closeSheet();
+      }
+      redraw();
+    });
+  }
+  function visibleStations(){
+    var base = baseStations();
+    if (state.filter === 'all') return base;
+    var out = [];
+    for (var i = 0; i < base.length; i++){
+      if ((base[i].brand || 'sk') === state.filter) out.push(base[i]);
+    }
+    return out;
+  }
+  function pinColor(s){
+    if (!s.live) return GRAY;
+    var bc = brandOf(s);
+    if (s.free > 0) return s.plug === 'ccs' ? CCS_COLOR : bc.color;
+    if (s.charging > 0) return bc.full;
+    return GRAY;
+  }
+  function pinLabel(s){
+    var pre = s.brand === 'tesla' ? 'T ' : (s.plug === 'ccs' ? 'DC ' : '');
+    if (!s.live) return pre + s.total + '기';
+    return pre + s.charging + '/' + s.total;
+  }
+  function badgeLabel(s){
+    var pre = s.brand === 'tesla' ? 'T ' : (s.plug === 'ccs' ? 'DC ' : '');
+    if (!s.live) return pre + s.total + '기';
+    return pre + s.charging + '/' + s.total;
+  }
+
+  // ---------- canvas ----------
+  function resize(){
+    var rect = app.getBoundingClientRect();
+    W = Math.max(1, rect.width); H = Math.max(1, rect.height);
+    DPR = Math.min(window.devicePixelRatio || 1, 3);
+    tilesC.width = Math.round(W * DPR); tilesC.height = Math.round(H * DPR);
+    trafC.width = Math.round(W * DPR); trafC.height = Math.round(H * DPR);
+    pinsC.width = Math.round(W * DPR); pinsC.height = Math.round(H * DPR);
+    tctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    xctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    pctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    redraw();
+  }
+
+  function redraw(){
+    if (raf) return;
+    raf = requestAnimationFrame(function(){ raf = 0; draw(); });
+  }
+
+  var tileCache = {};
+  var backendTileDead = false;
+  var trafficCache = {};
+  var trafficReady = false;
+  var trafficStamp = 0;
+  var trafficMeta = null;
+  var trafBtn = document.getElementById('trafBtn');
+  var trafficSupported = false;
+  function enableTrafficBtn(){
+    if (trafficSupported || !trafBtn) return;
+    trafficSupported = true;
+    trafBtn.style.display = '';
+  }
+  // 실제 백엔드가 응답하는 앱 안에서만 교통 버튼 표시(보기 전용 공유 링크에서는 자동 숨김)
+  try {
+    fetch('api/load', { cache: 'no-store' }).then(function(r){
+      if (r && r.ok) enableTrafficBtn();
+    }).catch(function(){});
+  } catch (e) {}
+
+  // 실시간 고속도로 소통정보(한국도로공사) — 교통 켜면 backend /api/traffic 으로 캐시워밍 후 타일 오버레이
+  function loadTraffic(quiet){
+    fetch('api/traffic', { cache: 'no-store' }).then(function(r){ return r.json(); }).then(function(j){
+      if (!(j && j.ok)) throw new Error((j && j.reason) || 'unavailable');
+      trafficMeta = j;
+      trafficStamp = j.ts || Date.now();
+      trafficReady = true;
+      trafficCache = {};
+      if (!quiet && state.traffic){
+        toast('한국도로공사 실시간 교통 정보 · ' + (j.updated ? j.updated.slice(11) + ' 기준 ' : '') + '(초록 원활 · 주황 서행 · 빨강 정체)');
+      }
+      redraw();
+    }).catch(function(){
+      if (quiet || !state.traffic) return;
+      trafficReady = false;
+      toast('실시간 교통 정보를 불러오지 못했어요');
+      redraw();
+    });
+  }
+
+  if (trafBtn){
+    trafBtn.addEventListener('click', function(){
+      state.traffic = !state.traffic;
+      trafBtn.classList.toggle('primary', state.traffic);
+      trafBtn.setAttribute('aria-pressed', state.traffic ? 'true' : 'false');
+      tileCache = {};
+      trafficCache = {};
+      if (state.traffic){
+        trafficReady = false;
+        toast('실시간 교통 정보를 불러오는 중…');
+        loadTraffic(false);
+      } else {
+        trafficReady = false;
+        toast('실시간 교통 정보를 껐어요');
+      }
+      redraw();
+    });
+  }
+  setInterval(function(){
+    if (!state.traffic || !trafficReady) return;
+    if (document.visibilityState === 'hidden') return;
+    loadTraffic(true);
+  }, 120000);
+
+  function getTile(z, x, y){
+    var k = z + '/' + x + '/' + y;
+    var t = tileCache[k];
+    if (t && !(t.err && Date.now() - t.errAt > 20000)) return t;
+    t = { ok: false, err: false, errAt: 0, img: new Image() };
+    t.img.onload = function(){ t.ok = true; t.err = false; redraw(); };
+    t.img.onerror = function(){ t.ok = false; t.err = true; backendTileDead = true; t.errAt = Date.now(); };
+    if (!backendTileDead){
+      t.img.src = 'api/tile/' + z + '/' + x + '/' + y + '?m=g';
+    } else {
+      t.err = true; t.errAt = Date.now();
+    }
+    tileCache[k] = t;
+    return t;
+  }
+
+  function getTrafficTile(z, x, y){
+    var dirCode = state.dir === 'up' ? 'E' : (state.dir === 'down' ? 'S' : '');
+    var k = z + '/' + x + '/' + y + '/' + dirCode;
+    var t = trafficCache[k];
+    if (t && !(t.err && Date.now() - t.errAt > 20000)) return t;
+    t = { ok: false, err: false, errAt: 0, img: new Image() };
+    t.img.onload = function(){ t.ok = true; t.err = false; redraw(); };
+    t.img.onerror = function(){ t.ok = false; t.err = true; t.errAt = Date.now(); };
+    t.img.src = 'api/traffic_tile/' + z + '/' + x + '/' + y + '.png?v=' + trafficStamp + (dirCode ? '&d=' + dirCode : '');
+    trafficCache[k] = t;
+    return t;
+  }
+
+  function draw(){
+    drawTiles();
+    drawTrafficTiles();
+    drawPins();
+  }
+
+  // ---------- rich embedded Korea highway vector map (zero network, used on view-only links & as base layer) ----------
+  var KOR_LAND = [
+    // 한반도 남한 본토 (정밀 해안선)
+    [[37.76,126.18],[37.68,126.35],[37.62,126.55],[37.55,126.62],[37.45,126.60],[37.34,126.65],[37.24,126.66],[37.16,126.74],[37.04,126.82],[36.98,126.60],[36.94,126.38],[36.84,126.20],[36.74,126.14],[36.60,126.24],[36.50,126.32],[36.38,126.44],[36.22,126.52],[36.06,126.62],[35.98,126.66],[35.86,126.54],[35.74,126.48],[35.60,126.44],[35.42,126.42],[35.24,126.36],[35.06,126.32],[34.86,126.32],[34.72,126.30],[34.56,126.40],[34.44,126.56],[34.34,126.72],[34.42,126.92],[34.52,127.08],[34.58,127.28],[34.62,127.46],[34.72,127.64],[34.78,127.78],[34.88,127.94],[34.92,128.14],[34.90,128.34],[34.86,128.50],[34.96,128.68],[35.06,128.86],[35.08,129.04],[35.15,129.18],[35.30,129.28],[35.48,129.40],[35.64,129.46],[35.82,129.52],[36.02,129.58],[36.18,129.44],[36.36,129.40],[36.56,129.44],[36.74,129.48],[36.94,129.42],[37.14,129.36],[37.30,129.26],[37.46,129.18],[37.62,129.04],[37.78,128.90],[37.94,128.76],[38.12,128.62],[38.34,128.50],[38.58,128.40],[38.38,127.98],[38.28,127.58],[38.22,127.18],[38.14,126.86],[37.96,126.62],[37.82,126.40],[37.76,126.18]],
+    // 제주도
+    [[33.53,126.53],[33.51,126.74],[33.48,126.90],[33.36,126.89],[33.25,126.72],[33.22,126.52],[33.25,126.32],[33.32,126.18],[33.44,126.22],[33.50,126.36],[33.53,126.53]],
+    // 거제도
+    [[35.02,128.68],[34.94,128.74],[34.80,128.68],[34.76,128.58],[34.86,128.54],[34.98,128.58],[35.02,128.68]],
+    // 울릉도
+    [[37.54,130.86],[37.50,130.92],[37.46,130.88],[37.48,130.80],[37.54,130.86]]
+  ];
+  var KOR_RIVERS = [
+    [[37.56,126.68],[37.54,126.92],[37.52,127.12],[37.56,127.32],[37.48,127.52],[37.24,127.68],[37.02,127.92]], // 한강
+    [[35.12,128.94],[35.34,128.68],[35.58,128.48],[35.88,128.42],[36.14,128.34],[36.44,128.48],[36.58,128.74]], // 낙동강
+    [[36.02,126.74],[36.22,126.92],[36.46,127.14],[36.44,127.38],[36.32,127.56],[36.12,127.72]], // 금강
+    [[34.82,126.42],[34.96,126.62],[35.12,126.82],[35.28,126.96]] // 영산강
+  ];
+  var KOR_HWYS = [
+    { no: '1', label: [36.56,127.28], pts: [[37.52,127.02],[37.36,127.09],[37.16,127.12],[36.92,127.13],[36.74,127.16],[36.52,127.32],[36.35,127.43],[36.26,127.72],[36.14,128.08],[35.98,128.38],[35.89,128.62],[35.86,128.94],[35.81,129.20],[35.56,129.18],[35.36,129.12],[35.24,129.09]] }, // 경부
+    { no: '15', label: [36.48,126.58], pts: [[37.45,126.68],[37.24,126.86],[37.04,126.86],[36.88,126.78],[36.68,126.64],[36.38,126.56],[36.08,126.72],[35.78,126.68],[35.42,126.58],[35.02,126.44]] }, // 서해안
+    { no: '50', label: [37.44,128.18], pts: [[37.38,126.78],[37.32,127.02],[37.26,127.22],[37.25,127.52],[37.33,127.92],[37.44,128.18],[37.56,128.42],[37.68,128.72],[37.76,128.88]] }, // 영동
+    { no: '60', label: [37.88,128.02], pts: [[37.57,127.18],[37.64,127.44],[37.74,127.64],[37.82,127.84],[37.90,128.10],[38.02,128.40],[38.08,128.62]] }, // 서울양양
+    { no: '45', label: [36.64,128.08], pts: [[37.48,127.44],[37.28,127.48],[37.04,127.76],[36.82,127.98],[36.58,128.16],[36.34,128.24],[36.12,128.34],[35.86,128.50],[35.62,128.48],[35.38,128.54],[35.22,128.68]] }, // 중부내륙
+    { no: '35', label: [35.66,127.80], pts: [[37.52,127.22],[37.26,127.38],[36.96,127.46],[36.68,127.48],[36.44,127.46],[36.16,127.52],[35.88,127.68],[35.58,127.84],[35.26,128.06],[34.96,128.34],[34.86,128.42]] }, // 중부/통영대전
+    { no: '25', label: [35.48,126.98], pts: [[36.78,127.14],[36.46,127.12],[36.18,127.10],[35.88,127.12],[35.58,127.00],[35.26,126.90],[35.12,127.12],[35.02,127.34],[34.96,127.52]] }, // 논산천안/호남
+    { no: '10', label: [35.08,128.18], pts: [[34.78,126.48],[34.82,126.78],[34.92,127.14],[34.96,127.52],[34.98,127.78],[35.08,128.08],[35.18,128.38],[35.26,128.68],[35.22,128.94],[35.22,129.06]] }, // 남해
+    { no: '55', label: [36.56,128.72], pts: [[37.88,127.74],[37.62,127.94],[37.34,127.94],[37.14,128.18],[36.88,128.42],[36.58,128.72],[36.28,128.68],[35.98,128.88],[35.68,128.86],[35.34,128.98]] }, // 중앙
+    { no: '65', label: [36.92,129.36], pts: [[35.22,129.18],[35.48,129.32],[35.78,129.34],[36.04,129.36],[36.44,129.38],[36.88,129.38],[37.24,129.26],[37.46,129.12],[37.76,128.88],[38.08,128.62],[38.20,128.58]] }, // 동해
+    { no: '12', label: [35.58,127.54], pts: [[35.18,126.92],[35.32,127.18],[35.48,127.42],[35.64,127.68],[35.72,127.98],[35.80,128.32],[35.86,128.56]] }, // 광주대구
+    { no: '30', label: [36.44,128.08], pts: [[36.88,126.64],[36.68,126.86],[36.52,127.18],[36.48,127.52],[36.44,127.84],[36.42,128.16],[36.44,128.52],[36.44,128.96],[36.42,129.34]] }, // 서산영덕
+    { no: '100', label: null, pts: [[37.66,126.82],[37.68,127.08],[37.60,127.18],[37.46,127.14],[37.38,126.96],[37.42,126.78],[37.56,126.74],[37.66,126.82]] } // 수도권제1순환
+  ];
+  var KOR_CITIES = [
+    [37.566,126.978,'서울',1],[37.456,126.705,'인천',1],[37.263,127.028,'수원',0],
+    [36.350,127.385,'대전',1],[36.480,127.289,'세종',0],[36.642,127.489,'청주',0],
+    [36.815,127.114,'천안',0],[35.871,128.601,'대구',1],[35.160,126.852,'광주',1],
+    [35.180,129.075,'부산',1],[35.538,129.311,'울산',1],[35.228,128.681,'창원',0],
+    [37.752,128.876,'강릉',1],[37.881,127.730,'춘천',0],[37.342,127.920,'원주',0],
+    [35.824,127.148,'전주',0],[34.950,127.487,'순천',0],[36.019,129.343,'포항',0],
+    [36.568,128.729,'안동',0],[35.180,128.108,'진주',0],[34.760,127.662,'여수',0],
+    [33.499,126.531,'제주',1]
+  ];
+
+  function drawVectorBase(){
+    var dark = document.documentElement.classList.contains('dark') ||
+      (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+
+    // Ocean gradient backdrop
+    var og = tctx.createLinearGradient(0, 0, 0, H);
+    if (dark){
+      og.addColorStop(0, '#091829');
+      og.addColorStop(1, '#0d2238');
+    } else {
+      og.addColorStop(0, '#cde0f5');
+      og.addColorStop(1, '#dcebfa');
+    }
+    tctx.fillStyle = og;
+    tctx.fillRect(0, 0, W, H);
+
+    // Subtle sea graticule
+    tctx.strokeStyle = dark ? 'rgba(148,163,184,.08)' : 'rgba(51,65,85,.06)';
+    tctx.lineWidth = 1;
+    for (var gla = 33; gla <= 39; gla++){
+      var p1 = toScreen(gla, 124), p2 = toScreen(gla, 132);
+      tctx.beginPath(); tctx.moveTo(p1.x, p1.y); tctx.lineTo(p2.x, p2.y); tctx.stroke();
+    }
+    for (var gln = 125; gln <= 131; gln++){
+      var q1 = toScreen(32.5, gln), q2 = toScreen(39.5, gln);
+      tctx.beginPath(); tctx.moveTo(q1.x, q1.y); tctx.lineTo(q2.x, q2.y); tctx.stroke();
+    }
+
+    // Land polygons with soft coast shadow
+    tctx.save();
+    tctx.shadowColor = dark ? 'rgba(0,0,0,.35)' : 'rgba(15,23,42,.10)';
+    tctx.shadowBlur = 8;
+    tctx.fillStyle = dark ? '#1a2533' : '#f7f8f5';
+    tctx.strokeStyle = dark ? '#334155' : '#9eb1c4';
+    tctx.lineWidth = 1.4;
+    for (var i = 0; i < KOR_LAND.length; i++){
+      var poly = KOR_LAND[i];
+      tctx.beginPath();
+      for (var j = 0; j < poly.length; j++){
+        var pt = toScreen(poly[j][0], poly[j][1]);
+        if (j === 0) tctx.moveTo(pt.x, pt.y); else tctx.lineTo(pt.x, pt.y);
+      }
+      tctx.closePath();
+      tctx.fill();
+      tctx.stroke();
+    }
+    tctx.restore();
+
+    // Major rivers
+    tctx.save();
+    tctx.lineCap = 'round';
+    tctx.lineJoin = 'round';
+    tctx.strokeStyle = dark ? 'rgba(56,189,248,.22)' : 'rgba(125,180,224,.55)';
+    tctx.lineWidth = clamp(state.z * 0.25, 1.4, 3.2);
+    for (var ri = 0; ri < KOR_RIVERS.length; ri++){
+      var rv = KOR_RIVERS[ri];
+      tctx.beginPath();
+      for (var rj = 0; rj < rv.length; rj++){
+        var rp = toScreen(rv[rj][0], rv[rj][1]);
+        if (rj === 0) tctx.moveTo(rp.x, rp.y); else tctx.lineTo(rp.x, rp.y);
+      }
+      tctx.stroke();
+    }
+    tctx.restore();
+
+    // Major expressways: outer casing then amber/gold road core
+    var hwW = clamp(state.z * 0.42, 2.2, 5.2);
+    tctx.lineCap = 'round';
+    tctx.lineJoin = 'round';
+    for (var pass = 0; pass < 2; pass++){
+      tctx.strokeStyle = pass === 0
+        ? (dark ? 'rgba(15,23,42,.85)' : 'rgba(180,145,88,.45)')
+        : (dark ? '#4f6278' : '#f4cf86');
+      tctx.lineWidth = pass === 0 ? hwW + 1.8 : hwW;
+      for (var r = 0; r < KOR_HWYS.length; r++){
+        var line = KOR_HWYS[r].pts;
+        tctx.beginPath();
+        for (var k = 0; k < line.length; k++){
+          var hp = toScreen(line[k][0], line[k][1]);
+          if (k === 0) tctx.moveTo(hp.x, hp.y); else tctx.lineTo(hp.x, hp.y);
+        }
+        tctx.stroke();
+      }
+    }
+
+    // Highway shield badges
+    if (state.z >= 6.4){
+      tctx.font = '800 9px Pretendard, system-ui, sans-serif';
+      tctx.textAlign = 'center';
+      tctx.textBaseline = 'middle';
+      for (var b = 0; b < KOR_HWYS.length; b++){
+        var hObj = KOR_HWYS[b];
+        if (!hObj.label) continue;
+        var bp = toScreen(hObj.label[0], hObj.label[1]);
+        if (bp.x < 10 || bp.x > W - 10 || bp.y < 10 || bp.y > H - 10) continue;
+        var bw = hObj.no.length > 1 ? 18 : 14, bh = 12;
+        rr(tctx, bp.x - bw / 2, bp.y - bh / 2, bw, bh, 3);
+        tctx.fillStyle = dark ? '#1d4ed8' : '#1e40af';
+        tctx.fill();
+        tctx.lineWidth = 0.8;
+        tctx.strokeStyle = '#ffffff';
+        tctx.stroke();
+        tctx.fillStyle = '#ffffff';
+        tctx.fillText(hObj.no, bp.x, bp.y + 0.5);
+      }
+    }
+
+    // City dots + labels
+    for (var c = 0; c < KOR_CITIES.length; c++){
+      var ct = KOR_CITIES[c];
+      var major = ct[3] === 1;
+      if (!major && state.z < 7.2) continue;
+      var cp = toScreen(ct[0], ct[1]);
+      if (cp.x < -30 || cp.x > W + 30 || cp.y < -20 || cp.y > H + 20) continue;
+      tctx.beginPath();
+      tctx.arc(cp.x, cp.y, major ? 2.6 : 1.8, 0, Math.PI * 2);
+      tctx.fillStyle = dark ? '#cbd5e1' : '#334155';
+      tctx.fill();
+      tctx.font = (major ? '800 11px' : '700 10px') + ' Pretendard, system-ui, sans-serif';
+      tctx.textAlign = 'center';
+      tctx.textBaseline = 'bottom';
+      tctx.lineWidth = 3;
+      tctx.strokeStyle = dark ? 'rgba(26,37,51,.9)' : 'rgba(247,248,245,.92)';
+      tctx.strokeText(ct[2], cp.x, cp.y - 4);
+      tctx.fillStyle = dark ? 'rgba(241,245,249,.88)' : 'rgba(30,41,59,.88)';
+      tctx.fillText(ct[2], cp.x, cp.y - 4);
+    }
+
+    // Sea names
+    tctx.font = '700 11px Pretendard, system-ui, sans-serif';
+    tctx.textAlign = 'center';
+    tctx.textBaseline = 'middle';
+    tctx.fillStyle = dark ? 'rgba(148,163,184,.36)' : 'rgba(71,85,105,.38)';
+    var seas = [[36.4,125.4,'서 해'],[36.9,130.3,'동 해'],[34.1,127.6,'남 해']];
+    for (var s = 0; s < seas.length; s++){
+      var sp = toScreen(seas[s][0], seas[s][1]);
+      if (sp.x > 0 && sp.x < W && sp.y > 0 && sp.y < H) tctx.fillText(seas[s][2], sp.x, sp.y);
+    }
+  }
+
+  function drawTiles(){
+    tctx.clearRect(0, 0, W, H);
+    drawVectorBase();
+    var z = state.z;
+    var tz = clamp(Math.round(z), 1, 18);
+    var scale = Math.pow(2, z - tz);
+    var tw = TILE * scale;
+    var cx = lngToX(state.lng, z), cy = latToY(state.lat, z);
+    var left = cx - W / 2, top = cy - H / 2;
+    var x0 = Math.floor(left / tw), x1 = Math.floor((left + W) / tw);
+    var y0 = Math.floor(top / tw), y1 = Math.floor((top + H) / tw);
+    var n = Math.pow(2, tz);
+    for (var tx = x0; tx <= x1; tx++){
+      for (var ty = y0; ty <= y1; ty++){
+        if (ty < 0 || ty >= n) continue;
+        var wx = ((tx % n) + n) % n;
+        var t = getTile(tz, wx, ty);
+        if (!t || !t.ok) continue;
+        var sx = tx * tw - left, sy = ty * tw - top;
+        tctx.drawImage(t.img, sx - 0.5, sy - 0.5, tw + 1, tw + 1);
+      }
+    }
+  }
+
+  function drawTrafficTiles(){
+    xctx.clearRect(0, 0, W, H);
+    if (!state.traffic || !trafficReady) return;
+    var z = state.z;
+    var tz = clamp(Math.round(z), 1, 18);
+    var scale = Math.pow(2, z - tz);
+    var tw = TILE * scale;
+    var cx = lngToX(state.lng, z), cy = latToY(state.lat, z);
+    var left = cx - W / 2, top = cy - H / 2;
+    var x0 = Math.floor(left / tw), x1 = Math.floor((left + W) / tw);
+    var y0 = Math.floor(top / tw), y1 = Math.floor((top + H) / tw);
+    var n = Math.pow(2, tz);
+    for (var tx = x0; tx <= x1; tx++){
+      for (var ty = y0; ty <= y1; ty++){
+        if (ty < 0 || ty >= n) continue;
+        var wx = ((tx % n) + n) % n;
+        var t = getTrafficTile(tz, wx, ty);
+        if (!t || !t.ok) continue;
+        var sx = tx * tw - left, sy = ty * tw - top;
+        xctx.drawImage(t.img, sx - 0.5, sy - 0.5, tw + 1, tw + 1);
+      }
+    }
+  }
+
+  function rr(ctx, x, y, w, h, r){
+    var rad = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  }
+
+  function drawPins(){
+    pctx.clearRect(0, 0, W, H);
+    hits = [];
+    if (!STATIONS.length) return;
+
+    var ring = '#111214';
+    try { ring = (getComputedStyle(document.documentElement).getPropertyValue('--key') || '').trim() || '#111214'; } catch (e) {}
+
+    if (state.me){
+      var mp = toScreen(state.me.lat, state.me.lng);
+      if (mp.x > -40 && mp.x < W + 40 && mp.y > -40 && mp.y < H + 40) drawMe(mp);
+    }
+
+    var src = visibleStations();
+    var pts = [];
+    for (var i = 0; i < src.length; i++){
+      var s = src[i];
+      var p = toScreen(s.lat, s.lng);
+      s._x = p.x; s._y = p.y;
+      if (p.x < -90 || p.x > W + 90 || p.y < -40 || p.y > H + 60) continue;
+      pts.push(s);
+    }
+
+    var clusters = [];
+    var CL = 36;
+    for (var j = 0; j < pts.length; j++){
+      var st = pts[j], found = null;
+      for (var k = 0; k < clusters.length; k++){
+        if (Math.hypot(clusters[k].x - st._x, clusters[k].y - st._y) < CL){ found = clusters[k]; break; }
+      }
+      if (found) found.items.push(st);
+      else clusters.push({ x: st._x, y: st._y, items: [st] });
+    }
+
+    for (var m = 0; m < clusters.length; m++){
+      var c = clusters[m];
+      if (c.items.length === 1) drawStationPin(c.items[0], ring);
+      else drawClusterPin(c, ring);
+    }
+
+    drawCarMarker();
+  }
+
+  // ---------- my car (Tessie) ----------
+  function carPos(){
+    if (!CAR || !CAR.primary || !CAR.primary.has_state) return null;
+    var p = CAR.primary;
+    if (p.lat == null || p.lon == null) return null;
+    var la = +p.lat, ln = +p.lon;
+    if (!isFinite(la) || !isFinite(ln)) return null;
+    return { lat: la, lng: ln };
+  }
+
+  function drawCarMarker(){
+    var cp = carPos();
+    if (!cp) return;
+    var p = toScreen(cp.lat, cp.lng);
+    if (p.x < -60 || p.x > W + 60 || p.y < -60 || p.y > H + 60) return;
+    var x = p.x, y = p.y;
+    var car = CAR.primary;
+    var isCharging = car.charging_state === 'Charging';
+    var nm = car.name || '내 차';
+    var badgeTxt = isCharging ? '⚡ ' + nm : nm;
+    var r = 16, cy = y - r - 8;
+
+    // Name pill above emblem
+    pctx.font = '800 11px Pretendard, system-ui, sans-serif';
+    var tw = pctx.measureText(badgeTxt).width;
+    var lw = tw + 14, lh = 19, ly = cy - r - lh - 5;
+    rr(pctx, x - lw / 2, ly, lw, lh, 9.5);
+    pctx.fillStyle = ringColor();
+    pctx.fill();
+    pctx.fillStyle = ringOn();
+    pctx.textAlign = 'center';
+    pctx.textBaseline = 'middle';
+    pctx.font = '800 11px Pretendard, system-ui, sans-serif';
+    pctx.fillText(badgeTxt, x, ly + lh / 2 + 0.5);
+
+    // Subtle ground glow when charging
+    if (isCharging){
+      pctx.beginPath();
+      pctx.ellipse(x, y + 1, 13, 4.5, 0, 0, Math.PI * 2);
+      pctx.fillStyle = 'rgba(22,163,74,.30)';
+      pctx.fill();
+    }
+
+    // Pointer triangle
+    pctx.beginPath();
+    pctx.moveTo(x - 6, cy + r - 3);
+    pctx.lineTo(x + 6, cy + r - 3);
+    pctx.lineTo(x, y);
+    pctx.closePath();
+    pctx.fillStyle = '#E82127';
+    pctx.fill();
+
+    // Red circle badge with crisp white outer ring (green halo when charging)
+    pctx.beginPath();
+    pctx.arc(x, cy, r + (isCharging ? 3 : 0), 0, Math.PI * 2);
+    if (isCharging){
+      pctx.fillStyle = '#16a34a';
+      pctx.fill();
+    }
+    pctx.beginPath();
+    pctx.arc(x, cy, r, 0, Math.PI * 2);
+    pctx.fillStyle = '#E82127';
+    pctx.fill();
+    pctx.lineWidth = 2.2;
+    pctx.strokeStyle = '#ffffff';
+    pctx.stroke();
+
+    // Sleek white Tesla-style T emblem
+    pctx.save();
+    pctx.translate(x, cy + 0.5);
+    pctx.fillStyle = '#ffffff';
+    // Curved top brow bar
+    pctx.beginPath();
+    pctx.moveTo(-9.5, -5.2);
+    pctx.quadraticCurveTo(0, -8.8, 9.5, -5.2);
+    pctx.lineTo(8.5, -3.2);
+    pctx.quadraticCurveTo(0, -6.2, -8.5, -3.2);
+    pctx.closePath();
+    pctx.fill();
+    // Main T crossbar + tapered stem
+    pctx.beginPath();
+    pctx.moveTo(-8.2, -1.8);
+    pctx.quadraticCurveTo(-4.0, -3.2, -1.4, -2.5);
+    pctx.lineTo(0, -1.0);
+    pctx.lineTo(1.4, -2.5);
+    pctx.quadraticCurveTo(4.0, -3.2, 8.2, -1.8);
+    pctx.lineTo(6.2, 0.2);
+    pctx.quadraticCurveTo(3.5, -0.6, 2.2, 0.2);
+    pctx.lineTo(0, 9.2);
+    pctx.lineTo(-2.2, 0.2);
+    pctx.quadraticCurveTo(-3.5, -0.6, -6.2, 0.2);
+    pctx.closePath();
+    pctx.fill();
+    pctx.restore();
+
+    hits.push({ kind: 'car', x: x, y: cy, w: 50, h: r * 2 + 34 });
+  }
+
+  function ringColor(){
+    var v = '#111214';
+    try { v = (getComputedStyle(document.documentElement).getPropertyValue('--key') || '').trim() || '#111214'; } catch (e) {}
+    return v;
+  }
+  function ringOn(){
+    var v = '#FFFFFF';
+    try { v = (getComputedStyle(document.documentElement).getPropertyValue('--on-key') || '').trim() || '#FFFFFF'; } catch (e) {}
+    return v;
+  }
+
+  function chargingText(s){
+    var cs = s.charging_state;
+    if (cs === 'Charging') return (s.charger_power ? s.charger_power + 'kW ' : '') + '충전 중';
+    if (cs === 'Complete') return '충전 완료';
+    if (cs === 'Stopped') return '충전 중지';
+    if (cs === 'Disconnected') return '연결 안 됨';
+    if (cs === 'NoPower') return '전원 없음';
+    if (cs === 'Starting') return '충전 시작 중';
+    return cs || '주차 중';
+  }
+
+  function carSummary(s){
+    var parts = [s.name];
+    if (s.battery_level != null) parts.push(s.battery_level + '%');
+    parts.push(chargingText(s));
+    if (s.range_km != null) parts.push('(약 ' + s.range_km + 'km)');
+    return parts.join(' · ');
+  }
+
+  var CAN_CONNECT = false;
+
+  function renderCarBar(){
+    if (CAR && CAR.primary && CAR.primary.has_state){
+      carBar.innerHTML = '<span class="cartag">내 차</span><span class="carrow">' + esc(carSummary(CAR.primary)) + '</span>';
+      carBar.hidden = false;
+      return;
+    }
+    if (CAN_CONNECT){
+      carBar.innerHTML = '<span class="cartag">Tessie</span><span class="carrow">내 차 연결하기</span>';
+      carBar.hidden = false;
+      return;
+    }
+    carBar.hidden = true;
+    carBar.textContent = '';
+  }
+
+  function fetchVehicle(){
+    if (carLoading) return;
+    carLoading = true;
+    apiFetch('api/vehicle', { cache: 'no-store' })
+      .then(function(r){ if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+      .then(function(d){
+        if (d && typeof d.can_connect === 'boolean') CAN_CONNECT = d.can_connect;
+        if (d && d.ok){
+          CAR = d;
+          carFetchAt = Date.now();
+          renderCarBar();
+          if (sheet && sheet.type === 'car') fillCar();
+          redraw();
+        } else {
+          if (d && d.reason === 'no_token') CAR = null;
+          renderCarBar();
+        }
+      })
+      .catch(function(){ if (!CAR) renderCarBar(); })
+      .then(function(){ carLoading = false; });
+  }
+
+  function drawMe(p){
+    pctx.beginPath(); pctx.arc(p.x, p.y, 22, 0, Math.PI * 2);
+    pctx.fillStyle = 'rgba(37,99,235,.16)'; pctx.fill();
+    pctx.beginPath(); pctx.arc(p.x, p.y, 10.5, 0, Math.PI * 2);
+    pctx.fillStyle = '#ffffff'; pctx.fill();
+    pctx.beginPath(); pctx.arc(p.x, p.y, 8, 0, Math.PI * 2);
+    pctx.fillStyle = '#2563eb'; pctx.fill();
+  }
+
+  function drawStationPin(s, ring){
+    var compact = state.z < 8;
+    var fs = compact ? 12 : 13.5;
+    var label = pinLabel(s);
+    pctx.font = '800 ' + fs + 'px Pretendard, system-ui, sans-serif';
+    var tw = pctx.measureText(label).width;
+    var w = Math.max(compact ? 36 : 44, Math.round(tw + (compact ? 14 : 20)));
+    var h = compact ? 24 : 28;
+    var tail = compact ? 6 : 8;
+    var x = s._x, y = s._y;
+    var top = y - h - tail;
+    var bg = pinColor(s);
+    var selected = state.sel === s.id;
+
+    pctx.beginPath();
+    pctx.moveTo(x - 5, top + h - 1);
+    pctx.lineTo(x + 5, top + h - 1);
+    pctx.lineTo(x, y);
+    pctx.closePath();
+    pctx.fillStyle = bg;
+    pctx.fill();
+
+    rr(pctx, x - w / 2, top, w, h, compact ? 12 : 14);
+    pctx.fillStyle = bg;
+    pctx.fill();
+    pctx.lineWidth = selected ? 3 : 2;
+    pctx.strokeStyle = selected ? ring : 'rgba(255,255,255,.92)';
+    pctx.stroke();
+
+    pctx.fillStyle = '#ffffff';
+    pctx.textAlign = 'center';
+    pctx.textBaseline = 'middle';
+    pctx.font = '800 ' + fs + 'px Pretendard, system-ui, sans-serif';
+    pctx.fillText(label, x, top + h / 2 + 1);
+
+    hits.push({ kind: 'station', id: s.id, x: x, y: top + h / 2 + 2, w: w + 12, h: h + 20 });
+  }
+
+  function drawClusterPin(c, ring){
+    var compact = state.z < 8;
+    var fs = compact ? 12 : 13.5;
+    var ch = 0, tt = 0, free = 0, brands = {}, allCcs = true;
+    for (var i = 0; i < c.items.length; i++){
+      var it = c.items[i];
+      ch += it.charging; tt += it.total; free += it.free;
+      brands[it.brand || 'sk'] = true;
+      if (it.plug !== 'ccs') allCcs = false;
+    }
+    var keys = Object.keys(brands);
+    var only = keys.length === 1 ? keys[0] : '';
+    var label = (only === 'tesla' ? 'T ' : (allCcs && only === 'sk' ? 'DC ' : '')) + ch + '/' + tt;
+    var sub = c.items.length + '곳';
+    pctx.font = '800 ' + fs + 'px Pretendard, system-ui, sans-serif';
+    var tw = pctx.measureText(label).width;
+    var w = Math.max(compact ? 48 : 58, Math.round(tw + (compact ? 18 : 24)));
+    var h = compact ? 34 : 42;
+    var tail = compact ? 6 : 8;
+    var x = c.x, y = c.y;
+    var top = y - h - tail;
+    var bg;
+    if (!only) bg = free > 0 ? '#334155' : (ch > 0 ? '#9f1239' : GRAY);
+    else {
+      var bc = BRANDS[only] || BRANDS.sk;
+      var base = (allCcs && only === 'sk') ? CCS_COLOR : bc.color;
+      bg = free > 0 ? base : (ch > 0 ? bc.full : GRAY);
+    }
+
+    pctx.beginPath();
+    pctx.moveTo(x - 5, top + h - 1);
+    pctx.lineTo(x + 5, top + h - 1);
+    pctx.lineTo(x, y);
+    pctx.closePath();
+    pctx.fillStyle = bg;
+    pctx.fill();
+
+    rr(pctx, x - w / 2, top, w, h, compact ? 14 : 16);
+    pctx.fillStyle = bg;
+    pctx.fill();
+    pctx.lineWidth = 2;
+    pctx.strokeStyle = 'rgba(255,255,255,.92)';
+    pctx.stroke();
+
+    pctx.textAlign = 'center';
+    pctx.textBaseline = 'middle';
+    pctx.fillStyle = '#ffffff';
+    pctx.font = '800 ' + fs + 'px Pretendard, system-ui, sans-serif';
+    pctx.fillText(label, x, top + (compact ? 12 : 15));
+    pctx.font = '700 ' + (compact ? 10 : 11) + 'px Pretendard, system-ui, sans-serif';
+    pctx.fillStyle = 'rgba(255,255,255,.92)';
+    pctx.fillText(sub, x, top + (compact ? 24.5 : 30));
+
+    var ids = c.items.map(function(s){ return s.id; });
+    hits.push({ kind: 'cluster', ids: ids, x: x, y: top + h / 2 + 2, w: w + 12, h: h + 20 });
+  }
+
+  // ---------- gestures ----------
+  var ptrs = new Map();
+  var gesture = null;
+
+  function pdist(a, b){ return Math.hypot(a.x - b.x, a.y - b.y); }
+
+  function panBy(dx, dy, quiet){
+    var cx = lngToX(state.lng, state.z) - dx;
+    var cy = latToY(state.lat, state.z) - dy;
+    state.lng = xToLng(cx, state.z);
+    state.lat = yToLat(cy, state.z);
+    clampView();
+    redraw();
+    if (!quiet) saveView();
+  }
+
+  function zoomAround(nz, px, py, quiet){
+    nz = clamp(nz, MIN_Z, MAX_Z);
+    var cx = lngToX(state.lng, state.z), cy = latToY(state.lat, state.z);
+    var wx = cx + (px - W / 2), wy = cy + (py - H / 2);
+    var k = Math.pow(2, nz - state.z);
+    var nx = wx * k, ny = wy * k;
+    state.z = nz;
+    state.lng = xToLng(nx - (px - W / 2), nz);
+    state.lat = yToLat(ny - (py - H / 2), nz);
+    clampView();
+    redraw();
+    if (!quiet) saveView();
+  }
+
+  function startGesture(){
+    var arr = Array.from(ptrs.values());
+    if (arr.length === 1){
+      gesture = { mode: 'pan', lastX: arr[0].x, lastY: arr[0].y, moved: 0, t0: Date.now() };
+    } else if (arr.length === 2){
+      gesture = {
+        mode: 'pinch', d0: Math.max(1, pdist(arr[0], arr[1])), z0: state.z,
+        lastMid: { x: (arr[0].x + arr[1].x) / 2, y: (arr[0].y + arr[1].y) / 2 }, moved: 0, t0: Date.now()
+      };
+    }
+  }
+
+  function moveGesture(){
+    if (!gesture) return;
+    var arr = Array.from(ptrs.values());
+    if (gesture.mode === 'pan' && arr.length === 1){
+      var p = arr[0];
+      var dx = p.x - gesture.lastX, dy = p.y - gesture.lastY;
+      gesture.lastX = p.x; gesture.lastY = p.y;
+      gesture.moved += Math.abs(dx) + Math.abs(dy);
+      if (gesture.moved > 4) panBy(dx, dy, true);
+    } else if (arr.length >= 2){
+      var a = arr[0], b = arr[1];
+      var mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      if (gesture.mode !== 'pinch'){ startGesture(); return; }
+      var d = Math.max(1, pdist(a, b));
+      var nz = gesture.z0 + Math.log(d / gesture.d0) / Math.LN2;
+      var mdx = mid.x - gesture.lastMid.x, mdy = mid.y - gesture.lastMid.y;
+      gesture.lastMid = mid;
+      gesture.moved += Math.abs(mdx) + Math.abs(mdy);
+      if (mdx || mdy) panBy(mdx, mdy, true);
+      zoomAround(nz, mid.x, mid.y, true);
+    }
+  }
+
+  function endPointer(e){
+    if (!ptrs.has(e.pointerId)) return;
+    ptrs.delete(e.pointerId);
+    if (ptrs.size === 0){
+      var g = gesture;
+      gesture = null;
+      if (g && g.mode === 'pan' && g.moved < 8 && Date.now() - g.t0 < 500){
+        handleTap(e.clientX, e.clientY);
+      }
+      saveView();
+    } else if (ptrs.size === 1){
+      var p = Array.from(ptrs.values())[0];
+      gesture = { mode: 'pan', lastX: p.x, lastY: p.y, moved: 99, t0: 0 };
+    }
+  }
+
+  pinsC.addEventListener('pointerdown', function(e){
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    try { pinsC.setPointerCapture(e.pointerId); } catch (err) {}
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    startGesture();
+  });
+  pinsC.addEventListener('pointermove', function(e){
+    if (!ptrs.has(e.pointerId)) return;
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    moveGesture();
+  });
+  pinsC.addEventListener('pointerup', endPointer);
+  pinsC.addEventListener('pointercancel', endPointer);
+  pinsC.addEventListener('wheel', function(e){
+    e.preventDefault();
+    var f = Math.exp(-e.deltaY * 0.0015);
+    zoomAround(state.z + Math.log(f) / Math.LN2, e.clientX, e.clientY);
+  }, { passive: false });
+
+  function handleTap(x, y){
+    for (var i = hits.length - 1; i >= 0; i--){
+      var h = hits[i];
+      if (Math.abs(x - h.x) <= h.w / 2 && Math.abs(y - h.y) <= h.h / 2){
+        if (h.kind === 'car'){ openCarSheet(false); return; }
+        if (h.kind === 'station') selectStation(h.id, false);
+        else openCluster(h.ids);
+        return;
+      }
+    }
+    if (sheet) closeSheet();
+  }
+
+  // ---------- views ----------
+  function saveView(){
+    try { sessionStorage.setItem('skel_view', JSON.stringify({ lat: state.lat, lng: state.lng, z: state.z })); } catch (e) {}
+  }
+
+  function toast(msg){
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ toastEl.classList.remove('show'); }, 3200);
+  }
+
+  function openSheet(){
+    document.body.classList.add('sheet-open');
+    sheetEl.classList.add('open');
+    sheetEl.scrollTop = 0;
+  }
+
+  function closeSheet(){
+    if (!sheet) return;
+    sheet = null;
+    state.sel = null;
+    document.body.classList.remove('sheet-open');
+    sheetEl.classList.remove('open');
+    redraw();
+  }
+
+  function priceInfo(s){
+    if (s.brand === 'sk' && s.plug === 'ccs'){
+      if (s.tier === 'private') return { m: 391, n: 590, note: '민자 고속도로 휴게소 기준 · 기후부 카드 200kW↑ 393.1원' };
+      return { m: 347.2, n: 399.3, note: '도로공사 고속도로 휴게소 기준 · 신규 개통 휴게소는 295 / 339.3원 · 기후부 카드 200kW↑ 393.1원' };
+    }
+    if (s.brand === 'sk'){
+      return { m: 295, n: 339.3, note: '신규 도로공사 휴게소 기준 · 기존 휴게소는 347.2 / 399.3원 · 기후부 카드 200kW↑ 393.1원' };
+    }
+    if (s.brand === 'skg'){
+      var n = '기후부 카드 100kW 348.4원 · 200kW↑ 393.1원';
+      if (s.note) n += ' · 이 지점 등록 요금: ' + s.note;
+      return { m: 347, n: 395, note: n };
+    }
+    if (s.brand === 'water'){
+      if (s.tier === 'new') return { m: 294, n: 399, note: '신규 고속도로 휴게소 · 오픈 후 1년 회원가 · 기후부 카드 200kW↑ 393.1원' };
+      return { m: 347, n: 399, note: '고속도로 휴게소 기준 · 기후부 카드 200kW↑ 393.1원' };
+    }
+    if (s.brand === 'chaevi'){
+      return { m: 329, n: 377, note: '바로채비(PnC) 지원 · 타사 로밍 불가(기후부 카드만) · 일반 급속 430 / 590원' };
+    }
+    return null;
+  }
+
+  function fillStation(s){
+    var isT = s.brand === 'tesla';
+    var bc = brandOf(s);
+    var dist = state.me ? '<p class="s-dist">내 위치에서 ' + fmtDist(haversine(state.me, s)) + '</p>' : '';
+    var routeLine = bc.tag + (s.plug === 'ccs' ? ' · DC콤보(CCS1) 전용 · NACS 미지원' : '') + ' · ' + esc(s.route) + (s.dir ? ' · ' + esc(s.dir) : '');
+    if (isT){
+      var tChips = [];
+      if (s.access) tChips.push('<span class="c ' + (s.access.indexOf('타사') >= 0 ? 't-open' : 't-only') + '">' + esc(s.access) + '</span>');
+      if (s.parking) tChips.push('<span class="c t-info">주차 ' + esc(s.parking) + '</span>');
+      var tRate = null, otherRate = null;
+      (s.rates || []).forEach(function(rt){
+        if (rt.label === '테슬라') tRate = rt.won; else otherRate = rt.won;
+      });
+      var teslaPrice =
+        '<div class="price">' +
+          '<div class="pcell"><span>테슬라 차량 · 멤버십</span><b>' + (tRate != null ? tRate : 339) + '<i>원/kWh</i></b></div>' +
+          '<div class="pcell"><span>' + (otherRate != null ? '타사 비회원' : '타사 이용') + '</span><b>' + (otherRate != null ? otherRate + '<i>원/kWh</i>' : '불가') + '</b></div>' +
+        '</div>' +
+        '<p class="pnote">' + (otherRate != null ? '타사 멤버십 339원/kWh · 타사 비회원은 지점별 396~542.4원' : '이 지점은 테슬라 전용이라 타사 차량은 이용할 수 없어요') + ' · 혼잡 수수료: 점유율 70%↑일 때 80%↑ 또는 충전 완료 후 5분 초과 시 분당 500원</p>';
+      var unkNote = s.unknown > 0 ? ' · 현재 실시간 확인 불가' : '';
+      sheetBody.innerHTML =
+        '<div class="s-head">' +
+          '<div class="s-title"><p class="s-route">' + routeLine + '</p><h2>' + esc(s.name) + '</h2></div>' +
+          '<button class="close" type="button" data-close aria-label="닫기">✕</button>' +
+        '</div>' +
+        dist +
+        '<div class="stats">' +
+          '<div class="stat"><span>충전 중 / 전체</span><b>' + s.charging + '<i> / ' + s.total + '</i></b></div>' +
+          '<div class="stat"><span>빈자리</span><b>' + s.free + '</b></div>' +
+          '<div class="stat"><span>최대 출력</span><b>' + (s.kw || 250) + '<i>kW</i></b></div>' +
+        '</div>' +
+        teslaPrice +
+        '<div class="chips">' + tChips.join('') + '</div>' +
+        '<p class="s-addr">' + esc(s.addr) + '</p>' +
+        '<p class="s-foot">테슬라 실시간 갱신 ' + esc(s.upd || meta.tesla_updated || '—') + unkNote + ' · 기기 번호별 상태는 제공되지 않아 전체 대수로 표시해요. (요금 ' + esc(s.rateDate || '') + ' 기준)</p>';
+      return;
+    }
+    var pi = priceInfo(s);
+    var priceHtml = pi ? (
+      '<div class="price">' +
+        '<div class="pcell"><span>회원</span><b>' + pi.m + '<i>원/kWh</i></b></div>' +
+        '<div class="pcell"><span>비회원</span><b>' + pi.n + '<i>원/kWh</i></b></div>' +
+      '</div>' +
+      '<p class="pnote">' + esc(pi.note) + '</p>'
+    ) : '';
+    var statsHtml;
+    if (s.live){
+      statsHtml =
+        '<div class="stats">' +
+          '<div class="stat"><span>충전 중 / 전체</span><b>' + s.charging + '<i> / ' + s.total + '</i></b></div>' +
+          '<div class="stat"><span>빈자리</span><b>' + s.free + '</b></div>' +
+          '<div class="stat"><span>최대 출력</span><b>' + (s.kw || 200) + '<i>kW</i></b></div>' +
+        '</div>';
+    } else {
+      statsHtml =
+        '<div class="stats">' +
+          '<div class="stat"><span>실시간 상태</span><b class="small">미지원</b></div>' +
+          '<div class="stat"><span>' + (s.plug === 'ccs' ? 'DC콤보 충전기' : 'NACS 충전기') + '</span><b>' + s.total + '<i>기</i></b></div>' +
+          '<div class="stat"><span>최대 출력</span><b>' + (s.kw || 200) + '<i>kW</i></b></div>' +
+        '</div>';
+    }
+    var chips = '';
+    if (s.live && (s.chargers || []).length){
+      chips = '<div class="chips">' + s.chargers.map(function(c){
+        var st = c[1];
+        var cls = ST_CLASS[st] || 'unk';
+        var label = ST_LABEL[st] || '확인 불가';
+        return '<span class="c ' + cls + '"><b>' + esc(c[0]) + '</b>' + label + '</span>';
+      }).join('') + '</div>';
+    }
+    var conn = (s.plug === 'ccs')
+      ? ('DC콤보 ' + s.total + '기' + (s.allTotal > s.total ? ' · 전체 ' + s.allTotal + '기' : '') + ' · NACS 커넥터 없음(테슬라 차량은 CCS1 어댑터 필요)')
+      : ('NACS ' + s.total + '기' + (s.allTotal > s.total ? ' · 전체 ' + s.allTotal + '기 (타 커넥터·출력 포함)' : ''));
+    var foot = s.live
+      ? conn + ' · 기기 상태 갱신 ' + esc(s.upd || '—') + ' · 환경부 공공데이터 기준이라 몇 분 지연될 수 있어요.'
+      : '실시간 상태 미지원 · ' + conn + ' · ' + (s.brand === 'water' ? '워터 공식 홈페이지·환경공단 등록 정보 기준' : '환경부 공공데이터 등록 정보 기준');
+    sheetBody.innerHTML =
+      '<div class="s-head">' +
+        '<div class="s-title"><p class="s-route">' + routeLine + '</p><h2>' + esc(s.name) + '</h2></div>' +
+        '<button class="close" type="button" data-close aria-label="닫기">✕</button>' +
+      '</div>' +
+      dist +
+      statsHtml +
+      priceHtml +
+      chips +
+      '<p class="s-addr">' + esc(s.addr) + '</p>' +
+      '<p class="s-foot">' + foot + '</p>';
+  }
+
+  function rowHtml(s, sub){
+    var bg = pinColor(s);
+    return '<button class="row" type="button" data-id="' + esc(s.id) + '">' +
+      '<span class="badge" style="background:' + bg + '">' + badgeLabel(s) + '</span>' +
+      '<span class="row-main"><b>' + esc(s.name) + '</b><small>' + esc(sub) + '</small></span>' +
+      '</button>';
+  }
+
+  function sortStations(list){
+    if (state.me){
+      for (var i = 0; i < list.length; i++) list[i]._d = haversine(state.me, list[i]);
+      list.sort(function(a, b){ return a._d - b._d; });
+    } else {
+      list.sort(function(a, b){
+        var oa = BRAND_ORDER.indexOf(a.brand), ob = BRAND_ORDER.indexOf(b.brand);
+        if (oa !== ob) return oa - ob;
+        return a.name.localeCompare(b.name, 'ko');
+      });
+    }
+    return list;
+  }
+
+  function fillList(){
+    var list = sortStations(visibleStations().slice());
+    var total = 0, ccsTotal = 0;
+    for (var k = 0; k < list.length; k++){
+      if (list[k].plug === 'ccs') ccsTotal += list[k].total; else total += list[k].total;
+    }
+    var sumTxt = (total ? 'NACS ' + total + '기' : '') + (total && ccsTotal ? ' + ' : '') + (ccsTotal ? 'DC콤보 ' + ccsTotal + '기' : '');
+    var rows = list.map(function(s){
+      var sub = brandOf(s).label + (s.plug === 'ccs' ? ' DC콤보' : '') + ' ' + (s.kw || 200) + 'kW · ' + s.route + (state.me ? ' · ' + fmtDist(s._d) : '');
+      return rowHtml(s, sub);
+    }).join('');
+    var fLabel = state.filter === 'all' ? '전체' : brandOf({ brand: state.filter }).label;
+    sheetBody.innerHTML =
+      '<div class="s-head">' +
+        '<div class="s-title"><p class="s-route">' + fLabel + ' ' + list.length + '곳 · ' + sumTxt + ' · ' + (state.me ? '내 위치에서 가까운 순' : '사업자 순') + '</p><h2>고속도로 충전소 목록</h2></div>' +
+        '<button class="close" type="button" data-close aria-label="닫기">✕</button>' +
+      '</div>' +
+      '<div class="rows">' + rows + '</div>' +
+      '<p class="s-foot">핀 숫자 = 충전 중/전체 · DC = SK일렉링크 DC콤보(CCS1) 전용·NACS 미지원 · 회색 = 만차·실시간 미지원·확인 불가. 색: 테슬라 보라 · SK일렉링크 초록 · SK일렉링크 DC 연두 · SK시그넷 청록 · 워터 파랑 · 채비 주황</p>';
+  }
+
+  function openList(){
+    state.sel = null;
+    sheet = { type: 'list' };
+    fillList();
+    openSheet();
+    redraw();
+  }
+
+  function fmtMins(m){
+    if (m == null || !isFinite(+m)) return '—';
+    m = Math.round(+m);
+    if (m <= 0) return '곧 완료';
+    if (m < 60) return m + '분';
+    var hh = Math.floor(m / 60), mm = m % 60;
+    return '약 ' + hh + '시간' + (mm ? ' ' + mm + '분' : '');
+  }
+
+  function fillCar(){
+    if (!CAR || !CAR.primary) return;
+    var p = CAR.primary;
+    var others = (CAR.vehicles || []).filter(function(v){ return v !== p && v.name !== p.name; });
+    var charging = p.charging_state === 'Charging';
+    var stats = '<div class="stats">' +
+      '<div class="stat"><span>배터리</span><b>' + (p.battery_level != null ? p.battery_level + '<i>%</i>' : '—') + '</b></div>' +
+      '<div class="stat"><span>목표 충전</span><b>' + (p.charge_limit_soc != null ? p.charge_limit_soc + '<i>%</i>' : '—') + '</b></div>' +
+      '<div class="stat"><span>주행가능</span><b>' + (p.range_km != null ? p.range_km + '<i>km</i>' : '—') + '</b></div>' +
+    '</div>';
+    var chips = '<div class="chips">' +
+      '<span class="c ' + (charging ? 'free' : 'unk') + '">' + esc(chargingText(p)) + '</span>' +
+      (p.state ? '<span class="c t-info">차량 ' + esc(p.state === 'online' ? '온라인' : p.state) + '</span>' : '') +
+      (p.vin_last4 ? '<span class="c t-info">VIN …' + esc(p.vin_last4) + '</span>' : '') +
+    '</div>';
+    var rows = '<div class="rate-card" style="border-top:0;padding-top:10px"><div class="rate-rows">' +
+      '<div class="rate-row"><span>완료 예정</span><b>' + (charging ? esc(fmtMins(p.minutes_to_full_charge)) : '충전 중 아님') + '</b></div>' +
+      '<div class="rate-row"><span>충전 상태</span><b>' + esc(chargingText(p)) + '</b></div>' +
+      '<div class="rate-row"><span>차량 종류</span><b>' + esc(p.car_type || '—') + '</b></div>' +
+      '<div class="rate-row"><span>상태 갱신</span><b>' + esc(((p.updated_at || '').replace('T', ' ').slice(5, 16)) || '—') + '</b></div>' +
+    '</div></div>';
+    var otherHtml = '';
+    if (others.length){
+      otherHtml = '<div class="rate-card"><div class="rate-head" style="font-size:14px">다른 차량</div><div class="rate-rows">' + others.map(function(o){
+        var txt = o.has_state ? carSummary(o).replace(o.name + ' · ', '') : '상태 미수신';
+        return '<div class="rate-row"><span>' + esc(o.name) + '</span><b>' + esc(txt) + '</b></div>';
+      }).join('') + '</div></div>';
+    }
+    var locBtnHtml = carPos() ? '<button class="chip primary" type="button" data-carlocate style="height:42px;margin-top:12px">지도에서 내 차 위치 보기</button>' : '';
+    var srcLabel = (CAR.source === 'snapshot') ? 'Tessie 스냅샷' : (CAR.source === 'user_token' ? '내 Tessie 연동' : 'Tessie 실시간 연동');
+    var refreshHtml = '';
+    if (CAR.source === 'user_token'){
+      refreshHtml =
+        '<div style="display:flex;gap:8px;margin-top:8px">' +
+          '<button type="button" data-carrefresh style="flex:1;height:44px;border-radius:12px;border:0;background:#0f172a;color:#fff;font-size:14px;font-weight:700;cursor:pointer">내 차 새로고침</button>' +
+          '<button type="button" data-cardisconnect style="height:44px;padding:0 16px;border-radius:12px;border:1px solid #fecaca;background:#fff1f2;color:#b91c1c;font-size:13px;font-weight:700;cursor:pointer">연결 해제</button>' +
+        '</div>';
+    } else {
+      refreshHtml =
+        '<div style="display:flex;gap:8px;margin-top:8px">' +
+          '<a href="prompt:NACS 앱 내 차 상태 새로고침해 줘" style="flex:1;display:flex;align-items:center;justify-content:center;height:44px;border-radius:12px;background:#0f172a;color:#fff;font-size:13px;font-weight:700;text-decoration:none;box-sizing:border-box">스냅샷 갱신 요청</a>' +
+          (CAR.can_connect ? '<button type="button" data-open-carconnect style="flex:1;height:44px;border-radius:12px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-size:13px;font-weight:700;cursor:pointer">실시간 연결하기</button>' : '') +
+        '</div>';
+    }
+    sheetBody.innerHTML =
+      '<div class="s-head">' +
+        '<div class="s-title"><p class="s-route">' + srcLabel + ' · ' + esc(((CAR.fetched_at || '').replace('T', ' ').slice(11, 16))) + ' 조회</p><h2>' + esc(p.name) + '</h2></div>' +
+        '<button class="close" type="button" data-close aria-label="닫기">✕</button>' +
+      '</div>' +
+      stats + chips + rows + otherHtml + locBtnHtml + refreshHtml +
+      '<p class="s-foot">차량 상태와 위치는 본인 계정에만 표시돼요. 다른 사용자나 보기 전용 링크에는 노출되지 않습니다.</p>';
+  }
+
+  function fillCarConnect(errMsg){
+    var errHtml = errMsg ? '<p style="margin:8px 0 0;color:#b91c1c;font-size:13px;font-weight:600">' + esc(errMsg) + '</p>' : '';
+    sheetBody.innerHTML =
+      '<div class="s-head">' +
+        '<div class="s-title"><p class="s-route">내 계정 전용 · 다른 사용자에게 비공개</p><h2>Tessie 내 차 연결</h2></div>' +
+        '<button class="close" type="button" data-close aria-label="닫기">✕</button>' +
+      '</div>' +
+      '<p style="font-size:13px;line-height:1.5;margin:8px 0 12px;color:#475569">Tessie 앱/웹 → <b>Settings → Developer</b>에서 발급한 액세스 토큰을 입력하시면 본인 계정에만 내 차 배터리·충전 상태·위치가 표시돼요.</p>' +
+      '<input id="tessieTokInp" type="password" autocomplete="off" placeholder="Tessie 액세스 토큰 붙여넣기" style="width:100%;height:44px;padding:0 12px;border-radius:12px;border:1px solid #cbd5e1;font-size:14px;box-sizing:border-box;outline:none">' +
+      errHtml +
+      '<button type="button" id="tessieSaveBtn" data-carconnect style="width:100%;height:44px;margin-top:10px;border-radius:12px;border:0;background:#0f172a;color:#fff;font-size:14px;font-weight:700;cursor:pointer">연결하기</button>' +
+      '<p class="s-foot">토큰은 사용자별로 분리 저장되며, 연결 후 언제든 <b>연결 해제</b> 버튼으로 바로 삭제할 수 있어요.</p>';
+  }
+
+  function openCarConnectSheet(){
+    state.sel = null;
+    sheet = { type: 'car_connect' };
+    fillCarConnect('');
+    openSheet();
+    redraw();
+  }
+
+  function goCar(){
+    var cp = carPos();
+    if (cp){
+      state.lat = cp.lat; state.lng = cp.lng;
+      if (state.z < 10.5) state.z = 10.5;
+      clampView(); saveView();
+    }
+    redraw();
+  }
+
+  function openCarSheet(focusMap){
+    if (!CAR || !CAR.primary || !CAR.primary.has_state) return;
+    if (focusMap) goCar();
+    state.sel = null;
+    sheet = { type: 'car' };
+    fillCar();
+    openSheet();
+    redraw();
+  }
+
+  function openCluster(ids){
+    var items = [];
+    for (var i = 0; i < ids.length; i++){ var s = byId(ids[i]); if (s) items.push(s); }
+    if (!items.length) return;
+    state.sel = null;
+    sheet = { type: 'cluster', ids: ids.slice() };
+    var rows = items.map(function(st){
+      var sub = brandOf(st).label + (st.plug === 'ccs' ? ' DC콤보' : '') + ' ' + (st.kw || 200) + 'kW · ' + st.route + ((state.me) ? ' · ' + fmtDist(haversine(state.me, st)) : '');
+      return rowHtml(st, sub);
+    }).join('');
+    sheetBody.innerHTML =
+      '<div class="s-head">' +
+        '<div class="s-title"><p class="s-route">핀이 겹쳐서 한곳에 모았어요</p><h2>이 자리 ' + items.length + '곳</h2></div>' +
+        '<button class="close" type="button" data-close aria-label="닫기">✕</button>' +
+      '</div>' +
+      '<div class="rows">' + rows + '</div>';
+    openSheet();
+    redraw();
+  }
+
+  function selectStation(id, zoomIt){
+    var s = byId(id);
+    if (!s) return;
+    state.sel = id;
+    sheet = { type: 'station', id: id };
+    state.lat = s.lat; state.lng = s.lng;
+    if (zoomIt && state.z < 9.6) state.z = 9.6;
+    clampView();
+    // 핀이 시트에 가리지 않게 화면 위쪽 30% 자리에 둔다
+    var cy = latToY(state.lat, state.z);
+    var wantY = H * 0.30;
+    state.lat = yToLat(cy - (wantY - H / 2), state.z);
+    clampView();
+    fillStation(s);
+    openSheet();
+    saveView();
+    redraw();
+  }
+
+  sheetBody.addEventListener('click', function(e){
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var cl = t.closest('[data-close]');
+    if (cl){ closeSheet(); return; }
+    var clc = t.closest('[data-carlocate]');
+    if (clc){
+      sheet = null; state.sel = null;
+      document.body.classList.remove('sheet-open');
+      sheetEl.classList.remove('open');
+      goCar();
+      return;
+    }
+    var crc = t.closest('[data-carrefresh]');
+    if (crc){
+      toast('최신 차량 상태를 불러오는 중…');
+      fetchVehicle();
+      return;
+    }
+    var cdc = t.closest('[data-cardisconnect]');
+    if (cdc){
+      apiFetch('api/vehicle/disconnect', { method: 'POST' })
+        .then(function(r){ return r.json(); })
+        .then(function(){
+          CAR = null;
+          CAN_CONNECT = true;
+          renderCarBar();
+          closeSheet();
+          redraw();
+          toast('Tessie 연결을 해제하고 토큰을 삭제했어요');
+        })
+        .catch(function(){ toast('연결 해제에 실패했어요. 잠시 뒤 다시 눌러 주세요'); });
+      return;
+    }
+    var occ = t.closest('[data-open-carconnect]');
+    if (occ){ openCarConnectSheet(); return; }
+    var ccc = t.closest('[data-carconnect]');
+    if (ccc){
+      var inp = document.getElementById('tessieTokInp');
+      var tok = inp ? String(inp.value || '').trim() : '';
+      if (!tok){ fillCarConnect('토큰을 입력해 주세요.'); return; }
+      ccc.disabled = true;
+      ccc.textContent = '확인 중…';
+      apiFetch('api/vehicle/connect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: tok })
+      })
+        .then(function(r){ return r.json().then(function(d){ return { ok: r.ok, d: d }; }); })
+        .then(function(res){
+          if (res.ok && res.d && res.d.ok){
+            CAR = res.d;
+            CAN_CONNECT = true;
+            renderCarBar();
+            if (CAR.primary && CAR.primary.has_state){
+              sheet = { type: 'car' };
+              fillCar();
+              goCar();
+              toast('Tessie 연결 완료! 내 차를 표시했어요');
+            } else {
+              closeSheet();
+              toast('Tessie 연결 완료 (차량 상태 수신 대기 중)');
+            }
+            redraw();
+          } else {
+            fillCarConnect((res.d && res.d.message) || '연결에 실패했어요. 토큰을 다시 확인해 주세요.');
+          }
+        })
+        .catch(function(){ fillCarConnect('네트워크 오류가 발생했어요. 잠시 뒤 다시 시도해 주세요.'); });
+      return;
+    }
+    var row = t.closest('button.row');
+    if (row) selectStation(row.getAttribute('data-id'), true);
+  });
+
+  // ---------- data ----------
+  function applyPayload(p){
+    if (!p || !Array.isArray(p.stations)) return false;
+    STATIONS = p.stations.map(function(s){
+      return {
+        id: s.id, brand: s.brand || 'sk', name: s.name, route: s.route, dir: s.dir || '', addr: s.addr,
+        lat: s.lat, lng: s.lng, total: s.total, kw: s.kw || 200, allTotal: s.allTotal || s.total,
+        plug: s.plug || 'nacs',
+        live: s.live !== false,
+        charging: s.charging, free: s.free, fault: s.fault, unknown: s.unknown, upd: s.upd || '',
+        chargers: s.chargers || [], access: s.access || '', parking: s.parking || '',
+        rates: s.rates || [], rateDate: s.rateDate || '', tier: s.tier || '', note: s.note || ''
+      };
+    });
+    meta = {
+      updated: p.updated || '', tesla_updated: p.tesla_updated || '',
+      partial: p.partial || 0, down: !!p.down, tesla_down: !!p.tesla_down
+    };
+    updatedEl.textContent = meta.updated || '--:--';
+    updateCountsAndSub();
+    if (sheet && sheet.type === 'station'){
+      var s = byId(sheet.id);
+      if (s) fillStation(s);
+    } else if (sheet && sheet.type === 'list'){
+      fillList();
+    } else if (sheet && sheet.type === 'cluster'){
+      openCluster(sheet.ids);
+    }
+    redraw();
+    return true;
+  }
+
+  function refresh(force){
+    spinEl.classList.add('spinning');
+    return fetch('api/status' + (force ? '?force=1' : ''), { cache: 'no-store' })
+      .then(function(r){ if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+      .then(function(p){
+        lastFetch = Date.now();
+        applyPayload(p);
+        if (force){ fetchVehicle(); toast((meta.down && meta.tesla_down) ? '지금은 상태를 새로 받지 못했어요. 받아 둔 값을 보여 드려요' : '최신 상태로 새로고침했어요'); }
+      })
+      .catch(function(){
+        if (force) toast('상태를 새로 받지 못했어요. 잠시 뒤 다시 눌러 주세요');
+      })
+      .then(function(){ spinEl.classList.remove('spinning'); });
+  }
+
+  // ---------- location ----------
+  function locate(){
+    if (locating) return;
+    if (!navigator.geolocation){
+      onPosErr({ code: 0 });
+      return;
+    }
+    locating = true;
+    locBtn.classList.add('busy');
+    locBtn.textContent = '찾는 중…';
+    navigator.geolocation.getCurrentPosition(onPos, function(err){
+      // 고정밀 실패·타임아웃이면 일반 정확도(네트워크/와이파이)로 한 번 더 시도
+      navigator.geolocation.getCurrentPosition(onPos, onPosErr, { enableHighAccuracy: false, timeout: 12000, maximumAge: 120000 });
+    }, { enableHighAccuracy: true, timeout: 5000, maximumAge: 30000 });
+  }
+
+  function frameMe(me, st){
+    if (!st){
+      state.lat = me.lat; state.lng = me.lng;
+      if (state.z < 10) state.z = 10;
+      clampView();
+      return;
+    }
+    var dLat = Math.abs(me.lat - st.lat), dLng = Math.abs(me.lng - st.lng);
+    state.lat = (me.lat + st.lat) / 2;
+    state.lng = (me.lng + st.lng) / 2;
+    var cosl = Math.cos(state.lat * Math.PI / 180);
+    var zx = dLng > 1e-6 ? Math.log(0.72 * W * 360 / (dLng * TILE)) / Math.LN2 : 15;
+    var zy = dLat > 1e-6 ? Math.log(0.5 * H * 360 * cosl / (dLat * TILE)) / Math.LN2 : 15;
+    state.z = clamp(Math.min(zx, zy), 7, 13.5);
+    clampView();
+    panBy(0, -30, true);
+  }
+
+  function onPos(pos){
+    locating = false;
+    locBtn.classList.remove('busy');
+    locBtn.textContent = '내 위치';
+    var me = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: Math.round(pos.coords.accuracy || 0) };
+    state.me = me;
+    try { sessionStorage.setItem('skel_me', JSON.stringify(me)); } catch (e) {}
+    var cand = visibleStations();
+    var best = null, bd = 1e9;
+    for (var i = 0; i < cand.length; i++){
+      var d = haversine(me, cand[i]);
+      if (d < bd){ bd = d; best = cand[i]; }
+    }
+    if (best) frameMe(me, best);
+    else { state.lat = me.lat; state.lng = me.lng; if (state.z < 10) state.z = 10; }
+    clampView();
+    saveView();
+    redraw();
+    if (best) toast('현재 위치 표시 · 가까운 곳 ' + best.name + ' ' + badgeLabel(best) + ' (' + fmtDist(bd) + ')');
+    else toast('현재 위치를 표시했어요');
+    if (sheet && sheet.type === 'station'){ var s = byId(sheet.id); if (s) fillStation(s); }
+    if (sheet && sheet.type === 'list') fillList();
+  }
+
+  function finishPosErr(msg){
+    locating = false;
+    locBtn.classList.remove('busy');
+    locBtn.textContent = '내 위치';
+    toast(msg);
+  }
+
+  function onPosErr(err){
+    // WebView 위치 권한이 막히면 Pickle 앱 위치 연결(/api/me-location)로 자동 폴백 (단독 실행은 standalone 응답)
+    fetch('api/me-location', { cache: 'no-store' })
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        if (d && d.ok && typeof d.lat === 'number' && typeof d.lng === 'number'){
+          onPos({ coords: { latitude: d.lat, longitude: d.lng, accuracy: d.acc || 0 } });
+        } else if (d && d.reason === 'standalone'){
+          if (!window.isSecureContext){
+            finishPosErr('원격 접속(HTTP)에서는 브라우저 위치 기능이 막혀요. HTTPS(역방향 프록시)로 접속하면 내 위치를 쓸 수 있어요');
+          } else if (err && err.code === 1){
+            finishPosErr('위치 권한이 필요해요. 브라우저 주소창의 위치 권한을 허용해 주세요');
+          } else {
+            finishPosErr('현재 위치를 가져오지 못했어요. 잠시 뒤 다시 눌러 주세요');
+          }
+        } else if (err && err.code === 1){
+          finishPosErr('위치 권한이 아직 안 잡혔어요. 앱을 한 번 닫았다 다시 열거나 Android 설정에서 Pickle 위치를 "앱 사용 중 허용"으로 확인해 주세요');
+        } else {
+          finishPosErr('현재 위치를 가져오지 못했어요. 잠시 뒤 다시 눌러 주세요');
+        }
+      })
+      .catch(function(){
+        finishPosErr(err && err.code === 1 ? '위치 권한이 필요해요. 앱에서 위치를 허용해 주세요' : '현재 위치를 가져오지 못했어요. 잠시 뒤 다시 눌러 주세요');
+      });
+  }
+
+  // ---------- buttons ----------
+  locBtn.addEventListener('click', locate);
+  document.getElementById('listBtn').addEventListener('click', function(){
+    if (sheet && sheet.type === 'list') closeSheet(); else openList();
+  });
+  document.getElementById('allBtn').addEventListener('click', function(){
+    closeSheet();
+    fitKorea();
+    clampView();
+    saveView();
+    redraw();
+  });
+  document.getElementById('zin').addEventListener('click', function(){ zoomAround(state.z + 1, W / 2, H * 0.42); });
+  document.getElementById('zout').addEventListener('click', function(){ zoomAround(state.z - 1, W / 2, H * 0.42); });
+  document.getElementById('refresh').addEventListener('click', function(){
+    if (spinEl.classList.contains('spinning')) return;
+    refresh(true);
+  });
+  carBar.addEventListener('click', function(){
+    if (CAR && CAR.primary && CAR.primary.has_state){
+      if (sheet && sheet.type === 'car') closeSheet(); else openCarSheet(true);
+    } else if (CAN_CONNECT){
+      if (sheet && sheet.type === 'car_connect') closeSheet(); else openCarConnectSheet();
+    }
+  });
+  document.getElementById('filters').addEventListener('click', function(e){
+    var btn = e.target && e.target.closest ? e.target.closest('[data-filter]') : null;
+    if (!btn) return;
+    state.filter = btn.getAttribute('data-filter') || 'all';
+    var all = document.querySelectorAll('#filters .fchip[data-filter]');
+    for (var i = 0; i < all.length; i++) all[i].classList.toggle('active', all[i] === btn);
+    if (sheet && sheet.type === 'list') fillList();
+    redraw();
+  });
+
+  // ---------- lifecycle ----------
+  document.addEventListener('visibilitychange', function(){
+    if (document.visibilityState === 'visible'){
+      if (Date.now() - lastFetch > TTL_MS) refresh(false);
+      if (Date.now() - carFetchAt > 30000) fetchVehicle();
+    }
+  });
+  setInterval(function(){
+    if (document.visibilityState === 'visible'){
+      if (Date.now() - lastFetch > TTL_MS) refresh(false);
+      if (Date.now() - carFetchAt > 30000) fetchVehicle();
+    }
+  }, 15000);
+
+  window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', function(){ setTimeout(resize, 160); });
+
+  function init(){
+    var view = null, me = null;
+    try {
+      view = JSON.parse(sessionStorage.getItem('skel_view') || 'null');
+      me = JSON.parse(sessionStorage.getItem('skel_me') || 'null');
+    } catch (e) {}
+    if (me && isFinite(me.lat) && isFinite(me.lng)) state.me = { lat: +me.lat, lng: +me.lng, acc: +me.acc || 0 };
+
+    resize();
+
+    if (window.initialData){
+      applyPayload(window.initialData);
+      if (window.initialData.lite) refresh(false);
+    } else refresh(false);
+
+    if (view && isFinite(view.lat) && isFinite(view.lng) && isFinite(view.z)){
+      state.lat = +view.lat; state.lng = +view.lng; state.z = +view.z;
+    } else if (state.me){
+      state.lat = state.me.lat; state.lng = state.me.lng; state.z = 10;
+    } else {
+      fitKorea();
+    }
+    clampView();
+    lastFetch = Date.now();
+    redraw();
+    fetchVehicle();
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+services:
+  nacs-v2:
+    build: .
+    container_name: nacs-v2
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/data
+    environment:
+      - TZ=Asia/Seoul
+      - DATA_DIR=/data
+      # 기본은 비워 둡니다(브라우저마다 UI에서 자기 Tessie 토큰 연결).
+      # 모든 접속자에게 한 차량 상태를 보여 주려면 아래 주석을 풀고 토큰을 입력하세요.
+      # - TESSIE_TOKEN=여기에_토큰_입력

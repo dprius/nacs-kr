@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+*.pyo
+*.tmp
+.env
+data/
+*.db
+tessie_status.json
+tessie_cache.json
+status_cache.json
+traffic_live.json
+tiles/
+tiles_g/
+*.zip
+.git/
+.DS_Store
+README.md

@@ -1,0 +1,7 @@
+data/
+*.db
+.env
+__pycache__/
+*.pyc
+tessie_status.json
+docker-compose.override.yml
