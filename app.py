@@ -67,7 +67,7 @@ TESSIE_PATH_URL = "https://api.tessie.com/{vin}/path"
 TESSIE_CHARGES_URL = "https://api.tessie.com/{vin}/charges"
 TESSIE_PATH_CACHE_PATH = os.path.join(DATA_DIR, "tessie_path.json")
 TESSIE_CHARGES_CACHE_PATH = os.path.join(DATA_DIR, "tessie_charges.json")
-PATH_TTL = 90             # 오늘 주행 경로 캐시(초)
+PATH_TTL = 45             # 오늘 주행 경로 캐시(초) · 실시간 상태 기록(/states) 기반이라 짧게
 CHARGES_TTL = 300         # 오늘 충전(/charges 합산) 캐시(초)
 CHARGES_FAIL_TTL = 60     # 충전 조회 실패 시 재시도 간격(초)
 PATH_MAX_POINTS = 1200    # 경로 응답 최대 점 수(초과하면 균등 다운샘플)
@@ -940,10 +940,101 @@ def _parse_path_point(p):
     return [round(la, 6), round(lo, 6)]
 
 
-def _today_path_fetch(token, vin, day_start, now_ts):
-    """Tessie /path 오늘(KST) 주행 경로 → 구간별 {"points": [[lat,lng],...]} 목록. 실패 시 None."""
+def _path_km(a, b):
+    """두 [lat,lng] 점 사이 대략 거리(km)."""
+    _la = math.radians((a[0] + b[0]) / 2.0)
+    _dx = math.radians(b[1] - a[1]) * math.cos(_la)
+    _dy = math.radians(b[0] - a[0])
+    return 6371.0 * math.sqrt(_dx * _dx + _dy * _dy)
+
+
+def _pack_path_segs(segs):
+    """구간 목록에서 노이즈(50m 미만) 제거 · 1200점 초과 시 균등 다운샘플."""
+    segs = [s for s in segs if len(s) >= 2 and sum(_path_km(a, b) for a, b in zip(s, s[1:])) >= 0.05]
+    total = sum(len(s) for s in segs)
+    if total > PATH_MAX_POINTS:
+        step = int(math.ceil(total / float(PATH_MAX_POINTS)))
+        out = []
+        for s in segs:
+            if len(s) <= 2:
+                out.append(s)
+                continue
+            keep = [s[0]]
+            for i in range(step, len(s) - 1, step):
+                keep.append(s[i])
+            keep.append(s[-1])
+            out.append(keep)
+        segs = out
+    return [{"points": s} for s in segs]
+
+
+def _today_states_path(token, vin, day_start, now_ts):
+    """Tessie /states(30초 간격 실시간 위치 기록)로 오늘 경로 구성. /path 는 진행 중 구간이 30분가량 늦어
+    현재 위치까지 이어지지 않으므로 실시간 상태 기록을 우선 사용한다. 실패 시 None."""
     if not token or not vin:
         return None
+    try:
+        r = requests.get("https://api.tessie.com/{vin}/states".format(vin=vin),
+                         headers={"Authorization": "Bearer " + token, "Accept": "application/json"},
+                         timeout=8,
+                         params={"from": day_start, "to": now_ts, "interval": 30,
+                                 "timezone": "Asia/Seoul", "condense": "true"})
+        if not r.ok:
+            return None
+        j = r.json()
+        res = j.get("results") if isinstance(j, dict) else None
+        if not isinstance(res, dict):
+            return None
+        ts = res.get("timestamps") or []
+        las = res.get("latitudes") or []
+        lngs = res.get("longitudes") or []
+        n = min(len(ts), len(las), len(lngs))
+        if n < 2:
+            return None
+        segs = []
+        cur = []
+        last_t = None
+        for i in range(n):
+            la, ln = las[i], lngs[i]
+            if la is None or ln is None:
+                continue
+            try:
+                la = float(la); ln = float(ln); t = float(ts[i])
+            except Exception:
+                continue
+            if not (-90 <= la <= 90 and -180 <= ln <= 180):
+                continue
+            pt = [round(la, 6), round(ln, 6)]
+            if cur:
+                d = _path_km(cur[-1], pt)
+                # 주차 중 미세 흔들림(8m 미만)은 버린다
+                if d < 0.008:
+                    last_t = t
+                    continue
+                # 5분 넘게 멈춰 있었다면 다른 주행 구간으로 나눈다
+                if last_t is not None and t - last_t > 300:
+                    if len(cur) >= 2:
+                        segs.append(cur)
+                    cur = [pt]
+                    last_t = t
+                    continue
+            cur.append(pt)
+            last_t = t
+        if len(cur) >= 2:
+            segs.append(cur)
+        return _pack_path_segs(segs)
+    except Exception:
+        return None
+
+
+def _today_path_fetch(token, vin, day_start, now_ts):
+    """Tessie /path 오늘(KST) 주행 경로 → 구간별 {"points": [[lat,lng],...]} 목록. 실패 시 None.
+    먼저 실시간 상태 기록(/states)으로 현재 위치까지 잇는 경로를 만들고, 비면 /path 로 폴백한다."""
+    if not token or not vin:
+        return None
+    _st = _today_states_path(token, vin, day_start, now_ts)
+    if _st:
+        return _st
     try:
         r = requests.get(TESSIE_PATH_URL.format(vin=vin),
                          headers={"Authorization": "Bearer " + token, "Accept": "application/json"},
