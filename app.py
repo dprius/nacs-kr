@@ -53,6 +53,14 @@ TESSIE_CACHE_PATH = os.path.join(DATA_DIR, "tessie_cache.json")
 TESSIE_SNAPSHOT_PATH = os.path.join(DATA_DIR, "tessie_status.json")
 TESSIE_URL = "https://api.tessie.com/vehicles?only_active=false"
 VEHICLE_TTL = 45          # /api/vehicle 캐시(초)
+EFF_TTL = 300             # 오늘 전비(/drives 합산) 캐시(초)
+EFF_FAIL_TTL = 60         # 전비 조회 실패 시 재시도 간격(초)
+ELEVATION_TTL = 1800      # 같은 위치(반경 150m) 고도 캐시 재사용(초)
+ELEVATION_API = "https://api.open-meteo.com/v1/elevation"
+TESSIE_DRIVES_URL = "https://api.tessie.com/{vin}/drives"
+TESSIE_SINCE_CHARGE_URL = "https://api.tessie.com/{vin}/consumption_since_charge"
+TESSIE_EFF_PATH = os.path.join(DATA_DIR, "tessie_eff.json")
+TESSIE_ELEV_PATH = os.path.join(DATA_DIR, "tessie_elev.json")
 TILE_DIR = os.path.join(DATA_DIR, "tiles_g")
 TILE_DIR_OSM = os.path.join(DATA_DIR, "tiles")
 
@@ -732,7 +740,136 @@ def _write_json(path, obj):
 
 
 VEHICLE_FIELDS = ("name", "car_type", "vin_last4", "state", "battery_level", "charge_limit_soc",
-                  "charging_state", "charger_power", "minutes_to_full_charge", "range_km", "lat", "lon", "updated_at")
+                  "charging_state", "charger_power", "minutes_to_full_charge", "range_km", "lat", "lon", "updated_at",
+                  "speed_kmh", "shift_state", "driving", "elevation_m",
+                  "today_eff_km_per_kwh", "today_eff_distance_km", "today_eff_energy_kwh", "today_eff_source")
+
+
+def _dist_m(lat1, lon1, lat2, lon2):
+    import math
+    r = 6371000.0
+    p1 = math.radians(lat1); p2 = math.radians(lat2)
+    dp = p2 - p1; dl = math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(min(1.0, math.sqrt(a)))
+
+
+def _elevation_for(lat, lon):
+    """좌표의 해발 고도(m). Open-Meteo Elevation API(무료) — 실패 시 None.
+    계산 결과만 DATA_DIR/tessie_elev.json 에 저장한다(미니앱은 요청마다 새로 시작하므로 파일 캐시)."""
+    try:
+        import math
+        la = float(lat); lo = float(lon)
+        if not (math.isfinite(la) and math.isfinite(lo)):
+            return None
+    except Exception:
+        return None
+    cache = _read_json(TESSIE_ELEV_PATH) or {}
+    try:
+        if cache.get("elevation_m") is not None and cache.get("lat") is not None and cache.get("lon") is not None:
+            d = _dist_m(la, lo, float(cache.get("lat")), float(cache.get("lon")))
+            if d < 150 and time.time() - float(cache.get("ts") or 0) < ELEVATION_TTL:
+                return cache.get("elevation_m")
+    except Exception:
+        pass
+    try:
+        r = requests.get(ELEVATION_API, params={"latitude": "%.5f" % la, "longitude": "%.5f" % lo}, timeout=2.5)
+        r.raise_for_status()
+        j = r.json()
+        arr = j.get("elevation") if isinstance(j, dict) else None
+        el = arr[0] if isinstance(arr, list) and arr else None
+        if el is None:
+            return None
+        el = int(round(float(el)))
+        _write_json(TESSIE_ELEV_PATH, {"lat": la, "lon": lo, "elevation_m": el, "ts": time.time()})
+        return el
+    except Exception:
+        return None
+
+
+def _kst_day_bounds():
+    now = datetime.now(KST)
+    start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    return int(start.timestamp()), int(now.timestamp()), start.strftime("%Y-%m-%d")
+
+
+def _today_efficiency(token, vin):
+    """오늘(KST) 종료된 주행들의 odometer_distance 합 / energy_used 합 (km/kWh).
+    오늘 기록이 없으면 최근 충전 이후(consumption_since_charge)로 보조 계산.
+    계산한 숫자(km/kWh·거리·에너지·출처)만 DATA_DIR/tessie_eff.json 에 캐시한다(VIN 전체·토큰·원문 응답 저장 안 함)."""
+    if not token or not vin:
+        return None
+    try:
+        key = hashlib.sha256(vin.encode("utf-8")).hexdigest()[:16]
+    except Exception:
+        return None
+    day_start, now_ts, day = _kst_day_bounds()
+    nowt = time.time()
+    cache = _read_json(TESSIE_EFF_PATH) or {}
+    entries = cache.get("entries") if isinstance(cache.get("entries"), dict) else {}
+    ent = entries.get(key)
+    if isinstance(ent, dict) and ent.get("date") == day:
+        try:
+            if nowt - float(ent.get("ts") or 0) < float(ent.get("ttl") or EFF_TTL):
+                return ent.get("result")
+        except Exception:
+            pass
+    res = {"today_eff_km_per_kwh": None, "today_eff_distance_km": None,
+           "today_eff_energy_kwh": None, "today_eff_source": None}
+    hdr = {"Authorization": "Bearer " + token, "Accept": "application/json"}
+    dist = 0.0; energy = 0.0; got = False
+    try:
+        r = requests.get(TESSIE_DRIVES_URL.format(vin=vin), headers=hdr, timeout=3.5,
+                         params={"from": day_start, "to": now_ts, "distance_format": "km",
+                                 "timezone": "Asia/Seoul", "limit": 50})
+        if r.ok:
+            j = r.json()
+            results = j.get("results") if isinstance(j, dict) else None
+            if isinstance(results, list):
+                for d in results:
+                    if not isinstance(d, dict):
+                        continue
+                    try:
+                        dd = float(d.get("odometer_distance")); ee = float(d.get("energy_used"))
+                    except Exception:
+                        continue
+                    if dd > 0 and ee > 0:
+                        dist += dd; energy += ee; got = True
+    except Exception:
+        pass
+    if got and energy > 0:
+        res.update({"today_eff_km_per_kwh": round(dist / energy, 1),
+                    "today_eff_distance_km": round(dist, 1),
+                    "today_eff_energy_kwh": round(energy, 1),
+                    "today_eff_source": "drives"})
+    else:
+        try:
+            r = requests.get(TESSIE_SINCE_CHARGE_URL.format(vin=vin), headers=hdr, timeout=3)
+            if r.ok:
+                j = r.json()
+                dd = float(j.get("distance_driven")); ee = float(j.get("energy_used"))
+                if dd > 0 and ee > 0:
+                    res.update({"today_eff_km_per_kwh": round(dd / ee, 1),
+                                "today_eff_distance_km": round(dd, 1),
+                                "today_eff_energy_kwh": round(ee, 1),
+                                "today_eff_source": "since_charge"})
+        except Exception:
+            pass
+    ttl = EFF_TTL if res.get("today_eff_source") else EFF_FAIL_TTL
+    try:
+        new_entries = dict(entries)
+        new_entries[key] = {"date": day, "ts": nowt, "ttl": ttl, "result": res}
+        if len(new_entries) > 20:
+            new_entries = dict(sorted(new_entries.items(), key=lambda kv: float((kv[1] or {}).get("ts") or 0))[-20:])
+        _write_json(TESSIE_EFF_PATH, {"entries": new_entries})
+    except Exception:
+        pass
+    return res
+
+
+def _has_eff(out):
+    p = out.get("primary") if isinstance(out, dict) else None
+    return isinstance(p, dict) and ("today_eff_source" in p)
 
 
 def _vehicle_record(v):
@@ -753,6 +890,17 @@ def _vehicle_record(v):
     lon = ds.get("longitude")
     ts_ms = ds.get("timestamp") or cs.get("timestamp") or vs.get("timestamp")
     has_state = (bat is not None) or (lat is not None and lon is not None)
+    # 주행 정보 — Tessie(Tesla Fleet API) drive_state.speed 는 mph 단위(차량 표시 단위와 무관) → km/h 환산
+    speed_kmh = None
+    try:
+        if ds.get("speed") is not None:
+            speed_kmh = int(round(float(ds.get("speed")) * 1.60934))
+    except Exception:
+        speed_kmh = None
+    shift_state = ds.get("shift_state")
+    shift_state = str(shift_state).upper() if shift_state is not None else None
+    driving = bool((shift_state in ("D", "R", "N")) or (speed_kmh is not None and speed_kmh > 0))
+    elevation_m = _elevation_for(lat, lon) if (driving and lat is not None and lon is not None) else None
     return {
         "name": name,
         "car_type": car_type,
@@ -768,6 +916,10 @@ def _vehicle_record(v):
         "lon": lon,
         "updated_at": _kst_iso(ts_ms),
         "has_state": bool(has_state),
+        "speed_kmh": speed_kmh,
+        "shift_state": shift_state,
+        "driving": driving,
+        "elevation_m": elevation_m,
     }
 
 
@@ -779,6 +931,14 @@ def _snap_record(v):
     bat = rec.get("battery_level")
     lat, lon = rec.get("lat"), rec.get("lon")
     rec["has_state"] = bool(v.get("has_state")) or (bat is not None) or (lat is not None and lon is not None)
+    sh = str(rec.get("shift_state") or "").upper()
+    try:
+        sp = float(rec.get("speed_kmh")) if rec.get("speed_kmh") is not None else None
+    except Exception:
+        sp = None
+    rec["driving"] = bool(sh in ("D", "R", "N") or (sp is not None and sp > 0)) if rec.get("driving") is None else bool(rec.get("driving"))
+    if rec.get("elevation_m") is None and rec["driving"] and lat is not None and lon is not None:
+        rec["elevation_m"] = _elevation_for(lat, lon)
     return rec
 
 
@@ -810,18 +970,35 @@ def _snapshot_payload():
     }
 
 
-def _fetch_vehicles(token):
+def _fetch_vehicles(token, want_eff=False):
     r = requests.get(TESSIE_URL, timeout=7, headers={"Authorization": "Bearer " + token, "Accept": "application/json"})
     r.raise_for_status()
     data = r.json()
     results = data.get("results") if isinstance(data, dict) else None
     if not isinstance(results, list):
         results = []
-    recs = [_vehicle_record(v) for v in results if isinstance(v, dict)]
+    recs = []
+    for v in results:
+        if not isinstance(v, dict):
+            continue
+        rec = _vehicle_record(v)
+        ls = v.get("last_state") if isinstance(v.get("last_state"), dict) else {}
+        rec["_vin"] = v.get("vin") or ls.get("vin") or ""
+        recs.append(rec)
     with_state = [x for x in recs if x.get("has_state")]
     others = [x for x in recs if not x.get("has_state")]
     ordered = with_state + others
-    return {"ok": True, "primary": ordered[0] if ordered else None, "vehicles": ordered, "fetched_at": _kst_iso()}
+    primary = ordered[0] if ordered else None
+    if primary is not None:
+        vin = str(primary.get("_vin") or "")
+        # 오늘 전비: 카드를 열었을 때(want_eff) 또는 주행 중일 때만 조회(5분 캐시)
+        if want_eff or primary.get("driving"):
+            eff = _today_efficiency(token, vin)
+            if eff:
+                primary.update(eff)
+    for x in ordered:
+        x.pop("_vin", None)
+    return {"ok": True, "primary": primary, "vehicles": ordered, "fetched_at": _kst_iso()}
 
 
 import hashlib
@@ -929,6 +1106,7 @@ def api_vehicle():
         return jsonify({"ok": False, "reason": "forbidden"}), 403
 
     now = time.time()
+    want_eff = (request.args.get("eff") or "") == "1"
     # 1) 이 사용자(X-User)가 직접 등록한 Tessie 토큰 우선 (본인/초대 사용자 모두 각자 분리)
     row = _get_user_row(ukey)
     if row and row[0]:
@@ -937,11 +1115,12 @@ def api_vehicle():
             try:
                 out = json.loads(cjson)
                 out["source"] = "user_token"
-                return jsonify(out)
+                if not (want_eff and not _has_eff(out)):
+                    return jsonify(out)
             except Exception:
                 pass
         try:
-            data = _fetch_vehicles(tok)
+            data = _fetch_vehicles(tok, want_eff)
             data["source"] = "user_token"
             _update_user_cache(ukey, data, now)
             return jsonify(data)
@@ -962,11 +1141,12 @@ def api_vehicle():
 
     # 3) owner 전용 볼트 환경변수 / 스냅샷 폴백
     cache = _read_json(TESSIE_CACHE_PATH)
+    token = (os.environ.get("TESSIE_TOKEN") or "").strip()
     if cache and cache.get("ok") and now - float(cache.get("ts") or 0) < VEHICLE_TTL:
         out = dict(cache.get("data") or {})
         out["can_connect"] = True
-        return jsonify(out)
-    token = (os.environ.get("TESSIE_TOKEN") or "").strip()
+        if not (want_eff and token and not _has_eff(out)):
+            return jsonify(out)
     if not token:
         snap = _snapshot_payload()
         if snap:
@@ -974,7 +1154,7 @@ def api_vehicle():
             return jsonify(snap)
         return jsonify({"ok": False, "reason": "no_token", "can_connect": True})
     try:
-        data = _fetch_vehicles(token)
+        data = _fetch_vehicles(token, want_eff)
         data["can_connect"] = True
     except Exception:
         snap = _snapshot_payload()
@@ -996,7 +1176,7 @@ def api_vehicle_connect():
     if len(token) < 16 or len(token) > 256:
         return jsonify({"ok": False, "reason": "invalid_token", "message": "올바른 Tessie 액세스 토큰을 입력해 주세요."}), 400
     try:
-        data = _fetch_vehicles(token)
+        data = _fetch_vehicles(token, True)
     except Exception:
         return jsonify({"ok": False, "reason": "auth_failed", "message": "토큰 인증에 실패했어요. Tessie에서 발급받은 토큰인지 확인해 주세요."}), 400
     data["source"] = "user_token"

@@ -78,6 +78,12 @@ body.sheet-open #top,body.sheet-open #top>*{opacity:0;pointer-events:none}
 #refresh .spin{display:inline-block;font-size:14px;line-height:1;transform-origin:50% 50%}
 #refresh .spin.spinning{animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
+/* 기준 시간 옆 1분 자동 갱신 토글 */
+#refreshRow{flex:none;display:flex;align-items:center;gap:5px}
+#autoBtn{flex:none;height:36px;display:inline-flex;align-items:center;padding:0 10px;border-radius:999px;
+  background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:var(--shadow);
+  font-size:11.5px;font-weight:700;color:var(--quiet);white-space:nowrap}
+#autoBtn.on{background:var(--key);color:var(--on-key)}
 /* 접속 통계 배지: 오른쪽 위 업데이트 기준 시간 바로 아래 (#top z-index:40으로 필터보다 항상 맨 앞) */
 #top .top-right{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:5px;min-width:0;position:relative}
 #visitDock{position:relative;z-index:50;display:flex;flex-direction:column;align-items:flex-end;pointer-events:auto;transition:opacity .15s ease-out}
@@ -123,6 +129,7 @@ body.sheet-open #visitDock{opacity:0;pointer-events:none}
   #visitBadge{height:32px;padding:0 9px;font-size:10.5px;gap:5px}
   #visitBadge .v-pair b{font-size:11.5px}
   #refresh{padding:0 10px 0 11px;gap:4px;font-size:12px}
+  #autoBtn{padding:0 8px;font-size:11px}
   .brand{padding:8px 12px 9px}
   .brand h1{font-size:clamp(11.5px,3.4vw,15px)}
 }
@@ -142,13 +149,16 @@ body.sheet-open #filtersWrap{opacity:0;pointer-events:none}
 body.sheet-open #filtersWrap>*{pointer-events:none}
 
 /* my car bar */
-#carBar{position:absolute;z-index:10;top:calc(env(safe-area-inset-top,0px) + 156px);left:10px;max-width:calc(100% - 20px);height:36px;
+#carBar{position:absolute;z-index:10;top:calc(env(safe-area-inset-top,0px) + 122px);left:10px;max-width:calc(100% - 20px);height:36px;
   padding:0 13px 0 7px;border-radius:999px;background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
   box-shadow:var(--shadow);display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:700;color:var(--text);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .15s ease-out}
 #carBar[hidden]{display:none}
 #carBar .cartag{flex:none;font-size:10.5px;font-weight:800;color:var(--on-key);background:var(--key);border-radius:999px;padding:3px 7px}
 #carBar .carrow{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#carBar.drive{height:auto;min-height:36px;white-space:normal;align-items:flex-start;border-radius:18px;padding:6px 13px 7px 7px;line-height:1.4}
+#carBar.drive .cartag{margin-top:2px;line-height:1.4}
+#carBar.drive .carrow{white-space:normal;overflow:visible;text-overflow:clip;word-break:keep-all}
 body.sheet-open #carBar{opacity:0;pointer-events:none}
 
 /* legend + attribution */
@@ -214,6 +224,7 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
 .stat b{display:block;margin-top:3px;font-size:26px;font-weight:800;line-height:1.1;letter-spacing:-.02em;color:var(--text)}
 .stat b i{font-style:normal;font-size:16px;font-weight:700;color:var(--quiet)}
 .stat b.small{font-size:17px;line-height:1.35;letter-spacing:-.01em}
+.stats.grid4{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 
 /* price */
 .price{display:flex;gap:8px;margin-top:12px}
@@ -310,7 +321,10 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
       <p id="sub">전국 충전소 불러오는 중…</p>
     </div>
     <div class="top-right">
-      <button id="refresh" type="button" aria-label="상태 새로고침"><span id="updated">--:--</span> 기준 <span class="spin" id="spin">↻</span></button>
+      <div id="refreshRow">
+        <button id="refresh" type="button" aria-label="상태 새로고침"><span id="updated">--:--</span> 기준 <span class="spin" id="spin">↻</span></button>
+        <button id="autoBtn" type="button" aria-pressed="true" aria-label="1분 자동 갱신" title="1분마다 자동 갱신 (켜짐/꺼짐)">1분 자동</button>
+      </div>
       <div id="visitDock">
         <button id="visitBadge" type="button" hidden aria-label="접속 통계" aria-expanded="false">
           <span class="v-dot" aria-hidden="true"></span>
@@ -497,12 +511,17 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
   var updatedEl = document.getElementById('updated');
   var subEl = document.getElementById('sub');
   var spinEl = document.getElementById('spin');
+  var autoBtn = document.getElementById('autoBtn');
+  var filtersWrapEl = document.getElementById('filtersWrap');
   var locBtn = document.getElementById('locBtn');
   var chgBtn = document.getElementById('chgBtn');
   var toastEl = document.getElementById('toast');
   var carBar = document.getElementById('carBar');
   var CAR = null;
   var carFetchAt = 0;
+  var CAR_TTL_MS = 60000;   // 1분 자동 갱신 켜짐일 때 내 차 갱신 주기(ms)
+  var autoRefresh = true;   // 기본 켜짐 (localStorage 'nacs_auto_refresh' = '0' 이면 꺼짐)
+  try { autoRefresh = localStorage.getItem('nacs_auto_refresh') !== '0'; } catch (e) {}
 
   var NACS_CHANGELOG = {
     checked_at: '2027-01-02 07:20',
@@ -784,6 +803,7 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
     xctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     pctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     redraw();
+    layoutCarBar();
   }
 
   function redraw(){
@@ -799,10 +819,26 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
   var trafficMeta = null;
   var trafBtn = document.getElementById('trafBtn');
   var trafficSupported = false;
+  function trafficPreferredOn(){
+    try { return localStorage.getItem('nacs_traffic_on') !== '0'; } catch (e) { return true; }
+  }
+  function setTrafficUi(on){
+    state.traffic = !!on;
+    if (!trafBtn) return;
+    trafBtn.classList.toggle('primary', state.traffic);
+    trafBtn.setAttribute('aria-pressed', state.traffic ? 'true' : 'false');
+  }
   function enableTrafficBtn(){
     if (trafficSupported || !trafBtn) return;
     trafficSupported = true;
     trafBtn.style.display = '';
+    // 교통은 기본 켜짐 — 사용자가 직접 끈 적이 있으면(localStorage '0') 그 상태를 유지
+    if (trafficPreferredOn()){
+      setTrafficUi(true);
+      trafficReady = false;
+      loadTraffic(true);
+      redraw();
+    }
   }
   // 실제 백엔드가 응답하는 앱 안에서만 교통 버튼 표시(보기 전용 공유 링크에서는 자동 숨김)
   try {
@@ -833,9 +869,8 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
 
   if (trafBtn){
     trafBtn.addEventListener('click', function(){
-      state.traffic = !state.traffic;
-      trafBtn.classList.toggle('primary', state.traffic);
-      trafBtn.setAttribute('aria-pressed', state.traffic ? 'true' : 'false');
+      setTrafficUi(!state.traffic);
+      try { localStorage.setItem('nacs_traffic_on', state.traffic ? '1' : '0'); } catch (e) {}
       tileCache = {};
       trafficCache = {};
       if (state.traffic){
@@ -1295,7 +1330,46 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
     return cs || '주차 중';
   }
 
+  // 주행 중 판별: Tessie shift_state(D/R/N) 또는 speed_kmh > 0. 충전 중이면 주행 표시 안 함.
+  // 두 필드가 없는 응답(예: 예전 스냅샷)이면 false → 기존(주차/충전) 표시로 안전하게 폴백.
+  function isDriving(s){
+    if (!s || s.charging_state === 'Charging') return false;
+    var sh = s.shift_state != null ? String(s.shift_state).toUpperCase() : '';
+    if (sh === 'D' || sh === 'R' || sh === 'N') return true;
+    var sp = (s.speed_kmh != null && isFinite(+s.speed_kmh)) ? +s.speed_kmh : null;
+    return sp != null && sp > 0;
+  }
+
+  // 오늘 전비(Tessie /drives 합산) 또는 보조(최근 충전 이후) — 값이 없으면 null
+  function effInfo(s){
+    if (!s) return null;
+    var v = (s.today_eff_km_per_kwh != null && isFinite(+s.today_eff_km_per_kwh)) ? +s.today_eff_km_per_kwh : null;
+    if (v == null) return null;
+    var src = s.today_eff_source === 'since_charge' ? 'since_charge' : 'drives';
+    var dd = (s.today_eff_distance_km != null && isFinite(+s.today_eff_distance_km)) ? +s.today_eff_distance_km : null;
+    var ee = (s.today_eff_energy_kwh != null && isFinite(+s.today_eff_energy_kwh)) ? +s.today_eff_energy_kwh : null;
+    return { value: v.toFixed(1), source: src, dist: dd, energy: ee };
+  }
+  function fmtEffNum(n){ return String(Math.round(+n * 10) / 10); }
+  function effShort(s){
+    var e = effInfo(s);
+    if (!e) return '';
+    return (e.source === 'drives' ? '오늘 전비 ' : '충전 이후 전비 ') + e.value + ' km/kWh';
+  }
+
   function carSummary(s){
+    if (isDriving(s)){
+      var dp = [s.name];
+      if (s.battery_level != null) dp.push(s.battery_level + '%' + (s.range_km != null ? ' (약 ' + s.range_km + 'km)' : ''));
+      else if (s.range_km != null) dp.push('약 ' + s.range_km + 'km');
+      var spd = (s.speed_kmh != null && isFinite(+s.speed_kmh)) ? Math.round(+s.speed_kmh) : null;
+      if (spd != null) dp.push(spd + 'km/h');
+      var elv = (s.elevation_m != null && isFinite(+s.elevation_m)) ? Math.round(+s.elevation_m) : null;
+      if (elv != null) dp.push('고도 ' + elv + 'm');
+      var ef = effShort(s);
+      if (ef) dp.push(ef);
+      return dp.join(' · ');
+    }
     var parts = [s.name];
     if (s.battery_level != null) parts.push(s.battery_level + '%');
     parts.push(chargingText(s));
@@ -1305,25 +1379,43 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
 
   var CAN_CONNECT = false;
 
+  // 내 차 요약 바를 필터 칩(#filtersWrap) 바로 아래(6px 간격)에 붙인다 — 필터가 1~2줄로 바뀌어도 따라 움직임
+  function layoutCarBar(){
+    if (!carBar || !filtersWrapEl) return;
+    try {
+      var r = filtersWrapEl.getBoundingClientRect();
+      if (r && r.bottom > 0){
+        carBar.style.top = Math.ceil(r.bottom + 6) + 'px';
+      }
+    } catch (e) {}
+  }
+
   function renderCarBar(){
     if (CAR && CAR.primary && CAR.primary.has_state){
+      var drv = isDriving(CAR.primary);
+      carBar.classList.toggle('drive', drv);
       carBar.innerHTML = '<span class="cartag">내 차</span><span class="carrow">' + esc(carSummary(CAR.primary)) + '</span>';
       carBar.hidden = false;
+      layoutCarBar();
       return;
     }
+    carBar.classList.remove('drive');
     if (CAN_CONNECT){
       carBar.innerHTML = '<span class="cartag">Tessie</span><span class="carrow">내 차 연결하기</span>';
       carBar.hidden = false;
+      layoutCarBar();
       return;
     }
     carBar.hidden = true;
     carBar.textContent = '';
+    layoutCarBar();
   }
 
-  function fetchVehicle(){
+  function fetchVehicle(wantEff){
     if (carLoading) return;
     carLoading = true;
-    apiFetch('api/vehicle', { cache: 'no-store' })
+    var needEff = !!wantEff || (sheet && sheet.type === 'car') || !!(CAR && CAR.primary && isDriving(CAR.primary));
+    apiFetch('api/vehicle' + (needEff ? '?eff=1' : ''), { cache: 'no-store' })
       .then(function(r){ if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
       .then(function(d){
         if (d && typeof d.can_connect === 'boolean') CAN_CONNECT = d.can_connect;
@@ -1866,22 +1958,62 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
     var p = CAR.primary;
     var others = (CAR.vehicles || []).filter(function(v){ return v !== p && v.name !== p.name; });
     var charging = p.charging_state === 'Charging';
-    var stats = '<div class="stats">' +
-      '<div class="stat"><span>배터리</span><b>' + (p.battery_level != null ? p.battery_level + '<i>%</i>' : '—') + '</b></div>' +
-      '<div class="stat"><span>목표 충전</span><b>' + (p.charge_limit_soc != null ? p.charge_limit_soc + '<i>%</i>' : '—') + '</b></div>' +
-      '<div class="stat"><span>주행가능</span><b>' + (p.range_km != null ? p.range_km + '<i>km</i>' : '—') + '</b></div>' +
-    '</div>';
-    var chips = '<div class="chips">' +
-      '<span class="c ' + (charging ? 'free' : 'unk') + '">' + esc(chargingText(p)) + '</span>' +
-      (p.state ? '<span class="c t-info">차량 ' + esc(p.state === 'online' ? '온라인' : p.state) + '</span>' : '') +
-      (p.vin_last4 ? '<span class="c t-info">VIN …' + esc(p.vin_last4) + '</span>' : '') +
-    '</div>';
-    var rows = '<div class="rate-card" style="border-top:0;padding-top:10px"><div class="rate-rows">' +
-      '<div class="rate-row"><span>완료 예정</span><b>' + (charging ? esc(fmtMins(p.minutes_to_full_charge)) : '충전 중 아님') + '</b></div>' +
-      '<div class="rate-row"><span>충전 상태</span><b>' + esc(chargingText(p)) + '</b></div>' +
-      '<div class="rate-row"><span>차량 종류</span><b>' + esc(p.car_type || '—') + '</b></div>' +
-      '<div class="rate-row"><span>상태 갱신</span><b>' + esc(((p.updated_at || '').replace('T', ' ').slice(5, 16)) || '—') + '</b></div>' +
-    '</div></div>';
+    var driving = isDriving(p);
+    var eff = effInfo(p);
+    var effBox = '';
+    if (eff){
+      var effSub = [];
+      if (eff.source === 'drives'){
+        if (eff.dist != null) effSub.push('오늘 ' + fmtEffNum(eff.dist) + 'km');
+        if (eff.energy != null) effSub.push(fmtEffNum(eff.energy) + 'kWh');
+      } else if (eff.dist != null && eff.energy != null){
+        effSub.push('최근 충전 이후 ' + fmtEffNum(eff.dist) + 'km · ' + fmtEffNum(eff.energy) + 'kWh');
+      }
+      effBox = '<div style="margin-top:10px;padding:11px 13px;border-radius:14px;background:var(--fill);display:flex;align-items:baseline;justify-content:space-between;gap:10px">' +
+        '<span style="min-width:0"><span style="display:block;font-size:11.5px;font-weight:600;color:var(--quiet)">' + (eff.source === 'drives' ? '오늘 전비' : '충전 이후 전비') + '</span>' +
+        (effSub.length ? '<span style="display:block;font-size:10.5px;color:var(--quiet);margin-top:2px">' + esc(effSub.join(' · ')) + '</span>' : '') + '</span>' +
+        '<b style="flex:none;font-size:24px;font-weight:800;letter-spacing:-.02em">' + esc(eff.value) + '<i style="font-style:normal;font-size:13px;font-weight:700;color:var(--quiet);margin-left:2px">km/kWh</i></b>' +
+      '</div>';
+    }
+    var stats, chips, rows;
+    if (driving){
+      var spdTxt = (p.speed_kmh != null && isFinite(+p.speed_kmh)) ? Math.round(+p.speed_kmh) + '<i>km/h</i>' : '—';
+      var elvTxt = (p.elevation_m != null && isFinite(+p.elevation_m)) ? Math.round(+p.elevation_m) + '<i>m</i>' : '—';
+      stats = '<div class="stats grid4">' +
+        '<div class="stat"><span>배터리</span><b>' + (p.battery_level != null ? p.battery_level + '<i>%</i>' : '—') + '</b></div>' +
+        '<div class="stat"><span>주행가능</span><b>' + (p.range_km != null ? p.range_km + '<i>km</i>' : '—') + '</b></div>' +
+        '<div class="stat"><span>속도</span><b>' + spdTxt + '</b></div>' +
+        '<div class="stat"><span>고도</span><b>' + elvTxt + '</b></div>' +
+      '</div>';
+      chips = '<div class="chips">' +
+        '<span class="c free">주행 중</span>' +
+        (p.state ? '<span class="c t-info">차량 ' + esc(p.state === 'online' ? '온라인' : p.state) + '</span>' : '') +
+        (p.vin_last4 ? '<span class="c t-info">VIN …' + esc(p.vin_last4) + '</span>' : '') +
+      '</div>';
+      rows = '<div class="rate-card" style="border-top:0;padding-top:10px"><div class="rate-rows">' +
+        '<div class="rate-row"><span>기어</span><b>' + esc(p.shift_state ? String(p.shift_state).toUpperCase() : '—') + '</b></div>' +
+        '<div class="rate-row"><span>차량 종류</span><b>' + esc(p.car_type || '—') + '</b></div>' +
+        '<div class="rate-row"><span>상태 갱신</span><b>' + esc(((p.updated_at || '').replace('T', ' ').slice(5, 16)) || '—') + '</b></div>' +
+      '</div></div>';
+    } else {
+      stats = '<div class="stats">' +
+        '<div class="stat"><span>배터리</span><b>' + (p.battery_level != null ? p.battery_level + '<i>%</i>' : '—') + '</b></div>' +
+        '<div class="stat"><span>목표 충전</span><b>' + (p.charge_limit_soc != null ? p.charge_limit_soc + '<i>%</i>' : '—') + '</b></div>' +
+        '<div class="stat"><span>주행가능</span><b>' + (p.range_km != null ? p.range_km + '<i>km</i>' : '—') + '</b></div>' +
+      '</div>';
+      chips = '<div class="chips">' +
+        '<span class="c ' + (charging ? 'free' : 'unk') + '">' + esc(chargingText(p)) + '</span>' +
+        (p.state ? '<span class="c t-info">차량 ' + esc(p.state === 'online' ? '온라인' : p.state) + '</span>' : '') +
+        (p.vin_last4 ? '<span class="c t-info">VIN …' + esc(p.vin_last4) + '</span>' : '') +
+      '</div>';
+      rows = '<div class="rate-card" style="border-top:0;padding-top:10px"><div class="rate-rows">' +
+        (eff ? '<div class="rate-row"><span>' + (eff.source === 'drives' ? '오늘 전비' : '충전 이후 전비') + '</span><b>' + esc(eff.value + ' km/kWh') + '</b></div>' : '') +
+        '<div class="rate-row"><span>완료 예정</span><b>' + (charging ? esc(fmtMins(p.minutes_to_full_charge)) : '충전 중 아님') + '</b></div>' +
+        '<div class="rate-row"><span>충전 상태</span><b>' + esc(chargingText(p)) + '</b></div>' +
+        '<div class="rate-row"><span>차량 종류</span><b>' + esc(p.car_type || '—') + '</b></div>' +
+        '<div class="rate-row"><span>상태 갱신</span><b>' + esc(((p.updated_at || '').replace('T', ' ').slice(5, 16)) || '—') + '</b></div>' +
+      '</div></div>';
+    }
     var otherHtml = '';
     if (others.length){
       otherHtml = '<div class="rate-card"><div class="rate-head" style="font-size:14px">다른 차량</div><div class="rate-rows">' + others.map(function(o){
@@ -1910,7 +2042,7 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
         '<div class="s-title"><p class="s-route">' + srcLabel + ' · ' + esc(((CAR.fetched_at || '').replace('T', ' ').slice(11, 16))) + ' 조회</p><h2>' + esc(p.name) + '</h2></div>' +
         '<button class="close" type="button" data-close aria-label="닫기">✕</button>' +
       '</div>' +
-      stats + chips + rows + otherHtml + locBtnHtml + refreshHtml +
+      stats + (driving ? effBox : '') + chips + rows + otherHtml + locBtnHtml + refreshHtml +
       '<p class="s-foot">차량 상태와 위치는 본인 계정에만 표시돼요. 다른 사용자나 보기 전용 링크에는 노출되지 않습니다.</p>';
   }
 
@@ -2241,22 +2373,45 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
     var all = document.querySelectorAll('#filters .fchip[data-filter]');
     for (var i = 0; i < all.length; i++) all[i].classList.toggle('active', all[i] === btn);
     if (sheet && sheet.type === 'list') fillList();
+    layoutCarBar();
     redraw();
   });
 
   // ---------- lifecycle ----------
+  // 1분 자동 갱신 토글 (기본 켜짐 · 끄면 헤더 새로고침 버튼을 눌렀을 때만 갱신)
+  function renderAutoBtn(){
+    if (!autoBtn) return;
+    autoBtn.classList.toggle('on', autoRefresh);
+    autoBtn.setAttribute('aria-pressed', autoRefresh ? 'true' : 'false');
+    autoBtn.textContent = autoRefresh ? '1분 자동' : '자동 꺼짐';
+  }
+  function autoTick(){
+    if (!autoRefresh) return;
+    if (document.visibilityState !== 'visible') return;
+    if (Date.now() - lastFetch > TTL_MS) refresh(false);
+    if (Date.now() - carFetchAt > CAR_TTL_MS) fetchVehicle();
+  }
+  if (autoBtn){
+    autoBtn.addEventListener('click', function(){
+      autoRefresh = !autoRefresh;
+      try { localStorage.setItem('nacs_auto_refresh', autoRefresh ? '1' : '0'); } catch (e) {}
+      renderAutoBtn();
+      if (autoRefresh){
+        toast('1분 자동 갱신을 켰어요');
+        autoTick();
+      } else {
+        toast('1분 자동 갱신을 껐어요 · 헤더 새로고침으로 직접 갱신');
+      }
+    });
+    renderAutoBtn();
+  }
   document.addEventListener('visibilitychange', function(){
-    if (document.visibilityState === 'visible'){
+    if (document.visibilityState === 'visible' && autoRefresh){
       if (Date.now() - lastFetch > TTL_MS) refresh(false);
-      if (Date.now() - carFetchAt > 30000) fetchVehicle();
+      if (Date.now() - carFetchAt > CAR_TTL_MS) fetchVehicle();
     }
   });
-  setInterval(function(){
-    if (document.visibilityState === 'visible'){
-      if (Date.now() - lastFetch > TTL_MS) refresh(false);
-      if (Date.now() - carFetchAt > 30000) fetchVehicle();
-    }
-  }, 15000);
+  setInterval(autoTick, 15000);
 
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', function(){ setTimeout(resize, 160); });
@@ -2288,6 +2443,13 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
     redraw();
     fetchVehicle();
     loadVisitStats();
+    // 내 차 요약 바 위치: 필터 칩 바로 아래로 (초기 보정 + 필터 줄바꿈/폰트 로드 변화 감지)
+    layoutCarBar();
+    requestAnimationFrame(layoutCarBar);
+    window.addEventListener('load', function(){ layoutCarBar(); });
+    if (window.ResizeObserver && filtersWrapEl){
+      try { new ResizeObserver(function(){ layoutCarBar(); }).observe(filtersWrapEl); } catch (e) {}
+    }
   }
 
   init();
