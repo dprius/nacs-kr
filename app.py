@@ -9,6 +9,7 @@
   - 채비 22곳 (chungjeon.co.kr)
 - /api/load, /api/status : 실시간 상태(충전 중/빈자리/점검) 포함 payload
 - /api/vehicle : 내 테슬라 차량 상태(Tessie · /api/load 에는 넣지 않음, 토큰은 브라우저별 UI 연결 또는 TESSIE_TOKEN 환경변수)
+- /api/vehicle/path : 오늘(KST) 내 차 주행 경로(구간별 좌표, 90초 캐시 · 토큰 없으면 빈 결과 — /api/load 에는 넣지 않음)
 - /api/tile/<z>/<x>/<y>  : 구글 도로 타일 프록시(캐시) → 실패 시 OSM 폴백
 - /api/traffic, /api/traffic_tile/<z>/<x>/<y>.png : 한국도로공사 실시간 고속도로 소통정보(원활/서행/정체) 오버레이
 - /api/me-location : 단독(standalone) 실행에서는 {"ok": false, "reason": "standalone"} 만 돌려준다 (위치는 브라우저 GPS)
@@ -61,6 +62,14 @@ TESSIE_DRIVES_URL = "https://api.tessie.com/{vin}/drives"
 TESSIE_SINCE_CHARGE_URL = "https://api.tessie.com/{vin}/consumption_since_charge"
 TESSIE_EFF_PATH = os.path.join(DATA_DIR, "tessie_eff.json")
 TESSIE_ELEV_PATH = os.path.join(DATA_DIR, "tessie_elev.json")
+TESSIE_PATH_URL = "https://api.tessie.com/{vin}/path"
+TESSIE_CHARGES_URL = "https://api.tessie.com/{vin}/charges"
+TESSIE_PATH_CACHE_PATH = os.path.join(DATA_DIR, "tessie_path.json")
+TESSIE_CHARGES_CACHE_PATH = os.path.join(DATA_DIR, "tessie_charges.json")
+PATH_TTL = 90             # 오늘 주행 경로 캐시(초)
+CHARGES_TTL = 300         # 오늘 충전(/charges 합산) 캐시(초)
+CHARGES_FAIL_TTL = 60     # 충전 조회 실패 시 재시도 간격(초)
+PATH_MAX_POINTS = 1200    # 경로 응답 최대 점 수(초과하면 균등 다운샘플)
 TILE_DIR = os.path.join(DATA_DIR, "tiles_g")
 TILE_DIR_OSM = os.path.join(DATA_DIR, "tiles")
 
@@ -742,7 +751,8 @@ def _write_json(path, obj):
 VEHICLE_FIELDS = ("name", "car_type", "vin_last4", "state", "battery_level", "charge_limit_soc",
                   "charging_state", "charger_power", "minutes_to_full_charge", "range_km", "lat", "lon", "updated_at",
                   "speed_kmh", "shift_state", "driving", "elevation_m",
-                  "today_eff_km_per_kwh", "today_eff_distance_km", "today_eff_energy_kwh", "today_eff_source")
+                  "today_eff_km_per_kwh", "today_eff_distance_km", "today_eff_energy_kwh", "today_eff_source",
+                  "today_charge_kwh", "today_charge_cost", "today_charge_count", "today_charge_cost_known")
 
 
 def _dist_m(lat1, lon1, lat2, lon2):
@@ -872,6 +882,182 @@ def _has_eff(out):
     return isinstance(p, dict) and ("today_eff_source" in p)
 
 
+def _tessie_primary_vin(token):
+    """Tessie 차량 목록에서 기본 차량 VIN 을 찾는다(서버 내부 전용 · 응답·로그에 남기지 않음)."""
+    try:
+        r = requests.get(TESSIE_URL, timeout=6, headers={"Authorization": "Bearer " + token, "Accept": "application/json"})
+        r.raise_for_status()
+        j = r.json()
+        results = j.get("results") if isinstance(j, dict) else None
+        if not isinstance(results, list):
+            return None
+        fallback = None
+        for v in results:
+            if not isinstance(v, dict):
+                continue
+            ls = v.get("last_state") if isinstance(v.get("last_state"), dict) else {}
+            cs = ls.get("charge_state") if isinstance(ls.get("charge_state"), dict) else {}
+            ds = ls.get("drive_state") if isinstance(ls.get("drive_state"), dict) else {}
+            vin = str(v.get("vin") or ls.get("vin") or "").strip()
+            if not vin:
+                continue
+            has_state = (cs.get("battery_level") is not None) or (ds.get("latitude") is not None and ds.get("longitude") is not None)
+            if has_state:
+                return vin
+            if fallback is None:
+                fallback = vin
+        return fallback
+    except Exception:
+        return None
+
+
+def _parse_path_point(p):
+    """Tessie /path 좌표 1점 → [lat, lng](소수 6자리). 'lat,lon' 문자열 · [lat,lon] · {latitude,longitude} 모두 처리."""
+    try:
+        if isinstance(p, str):
+            parts = p.split(",")
+            if len(parts) < 2:
+                return None
+            la = float(parts[0]); lo = float(parts[1])
+        elif isinstance(p, (list, tuple)) and len(p) >= 2:
+            la = float(p[0]); lo = float(p[1])
+        elif isinstance(p, dict):
+            la = p.get("latitude", p.get("lat"))
+            lo = p.get("longitude", p.get("lng", p.get("lon")))
+            if la is None or lo is None:
+                return None
+            la = float(la); lo = float(lo)
+        else:
+            return None
+    except Exception:
+        return None
+    import math
+    if not (math.isfinite(la) and math.isfinite(lo)):
+        return None
+    if la < -90 or la > 90 or lo < -180 or lo > 180:
+        return None
+    return [round(la, 6), round(lo, 6)]
+
+
+def _today_path_fetch(token, vin, day_start, now_ts):
+    """Tessie /path 오늘(KST) 주행 경로 → 구간별 {"points": [[lat,lng],...]} 목록. 실패 시 None."""
+    if not token or not vin:
+        return None
+    try:
+        r = requests.get(TESSIE_PATH_URL.format(vin=vin),
+                         headers={"Authorization": "Bearer " + token, "Accept": "application/json"},
+                         timeout=6,
+                         params={"from": day_start, "to": now_ts, "separate": "true",
+                                 "simplify": "true", "details": "false"})
+        if not r.ok:
+            return None
+        j = r.json()
+        results = j.get("results") if isinstance(j, dict) else None
+        if not isinstance(results, list):
+            return None
+        segs = []
+        for seg in results:
+            raw_pts = seg if isinstance(seg, list) else [seg]
+            pts = []
+            for p in raw_pts:
+                ll = _parse_path_point(p)
+                if ll and (not pts or pts[-1] != ll):
+                    pts.append(ll)
+            if len(pts) >= 2:
+                segs.append(pts)
+        total = sum(len(s) for s in segs)
+        if total > PATH_MAX_POINTS:
+            import math
+            step = int(math.ceil(total / float(PATH_MAX_POINTS)))
+            out = []
+            for s in segs:
+                if len(s) <= 2:
+                    out.append(s)
+                    continue
+                keep = [s[0]]
+                for i in range(step, len(s) - 1, step):
+                    keep.append(s[i])
+                keep.append(s[-1])
+                out.append(keep)
+            segs = out
+        return [{"points": s} for s in segs]
+    except Exception:
+        return None
+
+
+def _today_charges(token, vin):
+    """오늘(KST) 충전 기록 합계(건수·kWh·요금). 숫자만 DATA_DIR/tessie_charges.json 에 5분 캐시(원문·VIN·토큰 저장 안 함)."""
+    if not token or not vin:
+        return None
+    try:
+        key = hashlib.sha256(token.encode("utf-8")).hexdigest()[:16]
+    except Exception:
+        return None
+    day_start, now_ts, day = _kst_day_bounds()
+    nowt = time.time()
+    cache = _read_json(TESSIE_CHARGES_CACHE_PATH) or {}
+    entries = cache.get("entries") if (cache.get("date") == day and isinstance(cache.get("entries"), dict)) else {}
+    ent = entries.get(key)
+    if isinstance(ent, dict) and ent.get("date") == day:
+        try:
+            if nowt - float(ent.get("ts") or 0) < float(ent.get("ttl") or CHARGES_TTL):
+                return ent.get("result")
+        except Exception:
+            pass
+    hdr = {"Authorization": "Bearer " + token, "Accept": "application/json"}
+    res = None
+    ttl = CHARGES_FAIL_TTL
+    try:
+        r = requests.get(TESSIE_CHARGES_URL.format(vin=vin), headers=hdr, timeout=4,
+                         params={"from": day_start, "to": now_ts, "timezone": "Asia/Seoul", "limit": 50})
+        if r.ok:
+            j = r.json()
+            results = j.get("results") if isinstance(j, dict) else None
+            if isinstance(results, list):
+                cnt = 0; kwh = 0.0; cost_sum = 0.0; cost_known = False
+                for c in results:
+                    if not isinstance(c, dict):
+                        continue
+                    cnt += 1
+                    try:
+                        ea = float(c.get("energy_added"))
+                        if ea > 0:
+                            kwh += ea
+                    except Exception:
+                        pass
+                    co = c.get("cost")
+                    if co is not None:
+                        try:
+                            co = float(co)
+                            if co > 0:
+                                cost_sum += co
+                                cost_known = True
+                        except Exception:
+                            pass
+                res = {
+                    "today_charge_count": cnt,
+                    "today_charge_kwh": round(kwh, 1) if cnt else 0.0,
+                    "today_charge_cost": int(round(cost_sum)) if cost_known else None,
+                    "today_charge_cost_known": bool(cost_known),
+                }
+                ttl = CHARGES_TTL
+    except Exception:
+        res = None
+    if res is None:
+        if isinstance(ent, dict) and ent.get("date") == day and ent.get("result"):
+            return ent.get("result")
+        return None
+    try:
+        new_entries = dict(entries)
+        new_entries[key] = {"date": day, "ts": nowt, "ttl": ttl, "result": res}
+        if len(new_entries) > 20:
+            new_entries = dict(sorted(new_entries.items(), key=lambda kv: float((kv[1] or {}).get("ts") or 0))[-20:])
+        _write_json(TESSIE_CHARGES_CACHE_PATH, {"date": day, "entries": new_entries})
+    except Exception:
+        pass
+    return res
+
+
 def _vehicle_record(v):
     ls = v.get("last_state") if isinstance(v.get("last_state"), dict) else {}
     vs = ls.get("vehicle_state") if isinstance(ls.get("vehicle_state"), dict) else {}
@@ -996,6 +1182,13 @@ def _fetch_vehicles(token, want_eff=False):
             eff = _today_efficiency(token, vin)
             if eff:
                 primary.update(eff)
+        # 오늘 충전 요약(주차·충전 중 카드용, 5분 캐시). 주행 중 화면은 이 값을 쓰지 않는다
+        try:
+            ch = _today_charges(token, vin)
+        except Exception:
+            ch = None
+        if ch:
+            primary.update(ch)
     for x in ordered:
         x.pop("_vin", None)
     return {"ok": True, "primary": primary, "vehicles": ordered, "fetched_at": _kst_iso()}
@@ -1164,6 +1357,67 @@ def api_vehicle():
         return jsonify({"ok": False, "reason": "fetch_error", "can_connect": True})
     _write_json(TESSIE_CACHE_PATH, {"ts": now, "ok": True, "data": data})
     return jsonify(data)
+
+
+@app.get("/api/vehicle/path")
+def api_vehicle_path():
+    """오늘(KST 00:00~현재) 내 차 주행 경로(구간별 좌표). 그 사용자의 토큰으로만 조회하고 토큰이 없으면 빈 결과.
+    응답: {ok, date, segments:[{points:[[lat,lng],...]}], count, fetched_at} · 90초 서버 캐시 · 날짜 바뀌면 무효."""
+    ukey = _user_key()
+    # 단독 실행에는 X-User-Role 헤더가 없으므로 owner 로 간주한다(브라우저별 연결 토큰이 항상 먼저).
+    role = (request.headers.get("X-User-Role") or "").strip() or "owner"
+    if not ukey:
+        return jsonify({"ok": False, "reason": "forbidden", "segments": [], "count": 0}), 403
+    token = None
+    # 1) 이 사용자(X-User)가 직접 등록한 Tessie 토큰 우선 (본인/초대 사용자 모두 각자 분리)
+    row = _get_user_row(ukey)
+    if row and row[0]:
+        token = row[0]
+    # 2) 초대받은 사용자(member)는 owner의 볼트 토큰을 절대 쓰지 못함
+    elif role == "owner":
+        token = (os.environ.get("TESSIE_TOKEN") or "").strip() or None
+    if not token:
+        return jsonify({"ok": False, "reason": "no_token", "segments": [], "count": 0})
+    try:
+        key = hashlib.sha256(token.encode("utf-8")).hexdigest()[:16]
+    except Exception:
+        return jsonify({"ok": False, "reason": "no_token", "segments": [], "count": 0})
+    day_start, now_ts, day = _kst_day_bounds()
+    nowt = time.time()
+    cache = _read_json(TESSIE_PATH_CACHE_PATH) or {}
+    entries = cache.get("entries") if (cache.get("date") == day and isinstance(cache.get("entries"), dict)) else {}
+    ent = entries.get(key)
+    if isinstance(ent, dict) and ent.get("date") == day:
+        try:
+            if nowt - float(ent.get("ts") or 0) < PATH_TTL:
+                out = dict(ent.get("result") or {})
+                out["ok"] = True
+                out["cached"] = True
+                return jsonify(out)
+        except Exception:
+            pass
+    vin = _tessie_primary_vin(token)
+    segs = _today_path_fetch(token, vin, day_start, now_ts) if vin else None
+    if segs is None:
+        # 실패: 같은 날 이전 캐시가 있으면 그대로 보여 주고, 없으면 조용히 빈 결과
+        if isinstance(ent, dict) and ent.get("date") == day and isinstance(ent.get("result"), dict):
+            out = dict(ent.get("result") or {})
+            out["ok"] = True
+            out["stale"] = True
+            return jsonify(out)
+        return jsonify({"ok": False, "reason": "fetch_error", "segments": [], "count": 0})
+    result = {"date": day, "segments": segs, "count": sum(len(s.get("points") or []) for s in segs), "fetched_at": _kst_iso()}
+    try:
+        new_entries = dict(entries)
+        new_entries[key] = {"date": day, "ts": nowt, "result": result}
+        if len(new_entries) > 20:
+            new_entries = dict(sorted(new_entries.items(), key=lambda kv: float((kv[1] or {}).get("ts") or 0))[-20:])
+        _write_json(TESSIE_PATH_CACHE_PATH, {"date": day, "entries": new_entries})
+    except Exception:
+        pass
+    out = dict(result)
+    out["ok"] = True
+    return jsonify(out)
 
 
 @app.post("/api/vehicle/connect")
