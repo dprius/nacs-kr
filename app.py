@@ -26,6 +26,7 @@ import os
 import secrets
 import subprocess
 import sys
+import math
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -964,7 +965,15 @@ def _today_path_fetch(token, vin, day_start, now_ts):
                 if ll and (not pts or pts[-1] != ll):
                     pts.append(ll)
             if len(pts) >= 2:
-                segs.append(pts)
+                # 주차 중 미세 이동(수십 m)은 궤적 노이즈로 보고 제외한다
+                _d = 0.0
+                for _a, _b in zip(pts, pts[1:]):
+                    _la = math.radians((_a[0] + _b[0]) / 2.0)
+                    _dx = math.radians(_b[1] - _a[1]) * math.cos(_la)
+                    _dy = math.radians(_b[0] - _a[0])
+                    _d += 6371.0 * (math.sqrt(_dx * _dx + _dy * _dy))
+                if _d >= 0.05:
+                    segs.append(pts)
         total = sum(len(s) for s in segs)
         if total > PATH_MAX_POINTS:
             import math
