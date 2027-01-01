@@ -232,7 +232,7 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
     <span><i style="background:#4b5563"></i>미지원·확인 불가</span>
   </div>
   <div id="quickBar" role="group" aria-label="빠른 필터">
-    <button class="fchip" type="button" id="nacsOnlyBtn" aria-pressed="false" style="border-style:dashed">NACS만</button>
+    <button class="fchip active" type="button" id="nacsOnlyBtn" aria-pressed="true" style="border-style:solid">NACS만</button>
     <button class="fchip" type="button" data-dir="up" aria-pressed="false" style="border-style:dashed">↑ 상행</button>
     <button class="fchip" type="button" data-dir="down" aria-pressed="false" style="border-style:dashed">↓ 하행</button>
   </div>
@@ -372,7 +372,7 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
   var GRAY = '#4b5563';
   var CCS_COLOR = '#4d7c0f';
 
-  var state = { lat: KR_LAT, lng: KR_LNG, z: 6.7, me: null, sel: null, filter: 'all' };
+  var state = { lat: KR_LAT, lng: KR_LNG, z: 6.7, me: null, sel: null, filter: 'all', nacsOnly: true };
   var STATIONS = [];
   var meta = { updated: '', tesla_updated: '', partial: 0, down: false, tesla_down: false };
   var sheet = null;
