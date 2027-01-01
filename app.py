@@ -36,6 +36,13 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
+REST_INFO_PATH = os.path.join(_HERE, "rest_info.json")
+try:
+    with open(REST_INFO_PATH, "r", encoding="utf-8") as _rf:
+        REST_INFO = json.load(_rf)
+except Exception:
+    REST_INFO = {}
+
 DATA_DIR = os.environ.get("DATA_DIR", "/data")
 os.makedirs(DATA_DIR, exist_ok=True)
 CACHE_PATH = os.path.join(DATA_DIR, "status_cache.json")
@@ -361,7 +368,26 @@ def _write_cache(obj):
         pass
 
 
-def _payload(ts, status, tesla_status=None, tesla_upd="", partial=0, down=False, tesla_down=False, lite=False):
+def _attach_rest(rec, ri):
+    """휴게소 편의시설·충전 제한(rest_info.json) 필드를 역 레코드에 붙인다.
+
+    - amenities: 시설 코드 배열(예: ["cafe","cvs","nursery",...])
+    - restrictions: [k, icon, label, text, tag] 배열 (tag: indiv=개별 확인 / common=공통 정책 / none=공식 미표기)
+    - hours: [k, label, time, note] 배열 (음식점·카페·편의점 등 운영시간)
+    """
+    rec["amenities"] = ri.get("amenities", [])
+    rec["restrictions"] = [[r.get("k", ""), r.get("icon", ""), r.get("label", ""), r.get("text", ""), r.get("tag", "indiv")] for r in ri.get("restr", [])]
+    rec["hours"] = [[h.get("k", ""), h.get("label", ""), h.get("time", ""), h.get("note", "")] for h in ri.get("hours", [])]
+    rec["rest_src"] = ri.get("src", "ex")
+    rec["rest_area"] = ri.get("area", "")
+    rec["food_missing"] = bool(ri.get("food_missing"))
+    if ri.get("note"):
+        rec["rest_note"] = ri["note"]
+    if ri.get("closed_note"):
+        rec["closed_note"] = ri["closed_note"]
+
+
+def _payload(ts, status, tesla_status=None, tesla_upd="", partial=0, down=False, tesla_down=False, lite=False, with_info=False):
     tesla_status = tesla_status or {}
     stations = []
     for st in STATIONS:
@@ -408,6 +434,10 @@ def _payload(ts, status, tesla_status=None, tesla_upd="", partial=0, down=False,
             rec["note"] = st["note"]
         if lite:
             rec.pop("chargers", None)
+        if with_info:
+            _ri = REST_INFO.get(st["id"])
+            if _ri:
+                _attach_rest(rec, _ri)
         stations.append(rec)
 
     for st in TESLA_STATIONS:
@@ -422,14 +452,19 @@ def _payload(ts, status, tesla_status=None, tesla_upd="", partial=0, down=False,
             tot = st["total"]
             ch = 0
             unk = tot
-        stations.append({
+        _trec = {
             "id": st["id"], "brand": "tesla", "name": st["name"], "route": st["route"], "dir": st["dir"],
             "addr": st["addr"], "lat": st["lat"], "lng": st["lng"], "total": tot, "kw": st["kw"],
             "live": True, "plug": "nacs",
             "charging": ch, "free": fr, "fault": 0, "unknown": unk,
             "upd": tesla_upd, "chargers": [],
             "access": st["access"], "parking": st["parking"], "rates": st["rates"], "rateDate": st["rateDate"],
-        })
+        }
+        if with_info:
+            _ri = REST_INFO.get(st["id"])
+            if _ri:
+                _attach_rest(_trec, _ri)
+        stations.append(_trec)
     out = {
         "ts": int(ts or 0),
         "updated": datetime.fromtimestamp(ts, KST).strftime("%H:%M") if ts else "",
@@ -447,7 +482,7 @@ def _payload(ts, status, tesla_status=None, tesla_upd="", partial=0, down=False,
 LIVE_STATIONS = [st for st in STATIONS if st.get("live") and st.get("nacs")]
 
 
-def get_payload(force=False, lite=False):
+def get_payload(force=False, lite=False, with_info=False):
     cache = _read_cache() or {}
     now = time.time()
     ts = float(cache.get("ts") or 0)
@@ -457,7 +492,7 @@ def get_payload(force=False, lite=False):
     have_cache = bool(ts and prev) and all(st["id"] in prev for st in LIVE_STATIONS)
 
     if not force and have_cache and now - ts < STATUS_TTL:
-        return _payload(ts, prev, prev_tesla, prev_tesla_upd, lite=lite)
+        return _payload(ts, prev, prev_tesla, prev_tesla_upd, lite=lite, with_info=with_info)
 
     fresh = {}
     tesla_fresh = None
@@ -495,7 +530,7 @@ def get_payload(force=False, lite=False):
 
     if sk_down and tesla_down and have_cache:
         # 모두 실패하면 받아 둔 값 그대로 보여 준다
-        return _payload(ts, prev, prev_tesla, prev_tesla_upd, partial=len(LIVE_STATIONS), down=True, tesla_down=True, lite=lite)
+        return _payload(ts, prev, prev_tesla, prev_tesla_upd, partial=len(LIVE_STATIONS), down=True, tesla_down=True, lite=lite, with_info=with_info)
 
     status = dict(prev)
     status.update(fresh)
@@ -509,7 +544,7 @@ def get_payload(force=False, lite=False):
 
     if not timed_out or fresh or tesla_fresh is not None:
         _write_cache({"ts": now, "status": status, "tesla": tesla_status, "tesla_upd": tesla_upd})
-    return _payload(now, status, tesla_status, tesla_upd, partial=len(missing), down=sk_down, tesla_down=tesla_down, lite=lite)
+    return _payload(now, status, tesla_status, tesla_upd, partial=len(missing), down=sk_down, tesla_down=tesla_down, lite=lite, with_info=with_info)
 
 
 @app.get("/")
@@ -635,10 +670,19 @@ def api_visit():
     return resp
 
 
+@app.get("/api/restinfo")
+def api_restinfo():
+    """휴게소 상세 시트용 편의시설·운영시간·충전 제한 안내(rest_info.json). 역 id 로 조회."""
+    sid = (request.args.get("id") or "").strip()
+    if not sid:
+        return jsonify({"ok": False, "reason": "no_id"}), 400
+    return jsonify({"ok": True, "id": sid, "info": REST_INFO.get(sid)})
+
+
 @app.get("/api/load")
 def api_load():
     # 첫 화면용 초기 응답은 64KB 제한에 맞춰 기기별 chargers 배열을 뺀 lite로; 페이지가 곧 /api/status 로 전체를 받는다
-    return jsonify(get_payload(force=False, lite=True))
+    return jsonify(get_payload(force=False, lite=True, with_info=True))
 
 
 @app.get("/api/status")

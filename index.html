@@ -216,6 +216,45 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
 .c.unk::before{background:#9aa0a8}
 .s-addr{margin:12px 0 0;font-size:13px;line-height:1.45;color:var(--text)}
 .s-foot{margin:8px 0 0;font-size:11.5px;line-height:1.5;color:var(--quiet)}
+
+/* 휴게소 편의시설 · 충전 제한 */
+.inf-hrow{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:16px 0 0}
+.inf-h{font-size:14.5px;font-weight:800;letter-spacing:-.01em;color:var(--text);margin:16px 0 0}
+.inf-hrow .inf-h{margin:0}
+.inf-src{font-size:10.5px;font-weight:600;color:var(--quiet);text-align:right;min-width:0}
+.hrs{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.hr{display:inline-flex;align-items:flex-start;gap:6px;padding:7px 10px;border-radius:12px;background:var(--fill);color:var(--text);font-size:12.5px;font-weight:600;line-height:1.3;max-width:100%}
+.hr-i{font-size:15px;line-height:1.15;flex:none}
+.hr-t{min-width:0}
+.hr-t b{font-weight:800}
+.hr-t small{display:block;margin-top:1px;font-size:10.5px;font-weight:600;color:var(--quiet);line-height:1.3}
+.hr.food{background:var(--key);color:var(--on-key)}
+.hr.food .hr-t small{color:inherit;opacity:.78}
+.hr.cvs{background:#ecfdf5;color:#064e3b}
+.hr.cafe{background:#fff7ed;color:#7c2d12}
+.hr.cvs .hr-t small,.hr.cafe .hr-t small{color:inherit;opacity:.78}
+@media (prefers-color-scheme: dark){
+  .hr.cvs{background:rgba(16,185,129,.22);color:#a7f3d0}
+  .hr.cafe{background:rgba(251,146,60,.22);color:#fed7aa}
+}
+.hr.miss{background:transparent;border:1px dashed var(--hair);color:var(--quiet)}
+.am-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:6px;margin-top:8px}
+.am{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:6px 9px;border-radius:12px;background:var(--fill);color:var(--text);font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.am i{font-style:normal;font-size:16px;line-height:1;flex:none}
+.inf-none{margin:8px 0 0;padding:10px 12px;border-radius:12px;background:var(--fill);font-size:12.5px;line-height:1.45;color:var(--quiet);font-weight:600}
+.inf-loading{margin:8px 0 0;font-size:12px;color:var(--quiet)}
+.inf-note{margin:8px 0 0;font-size:11px;line-height:1.45;color:var(--quiet)}
+.rs-head{font-size:14.5px;font-weight:800;letter-spacing:-.01em;color:var(--text);margin:16px 0 0}
+.rs{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.rs-row{display:flex;align-items:flex-start;gap:8px;padding:9px 10px;border-radius:12px;background:var(--fill)}
+.rs-ic{font-size:15px;line-height:1.3;flex:none}
+.rs-main{display:flex;flex-direction:column;min-width:0;flex:1}
+.rs-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.rs-lb{font-size:12px;font-weight:800;color:var(--text)}
+.rs-tg{font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;border:1px solid var(--hair);color:var(--quiet);line-height:1.5}
+.rs-tg.common{background:var(--key);color:var(--on-key);border-color:var(--key)}
+.rs-tg.none{border-style:dashed}
+.rs-tx{margin-top:2px;font-size:12.5px;line-height:1.4;color:var(--text);font-weight:600}
 .rows{margin-top:6px;display:flex;flex-direction:column}
 .row{display:flex;align-items:center;gap:12px;min-height:58px;width:100%;padding:5px 4px;text-align:left;border-radius:12px}
 .row:active{background:var(--fill)}
@@ -1550,6 +1589,103 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
     return null;
   }
 
+  // ---------- 휴게소 편의시설 · 충전 제한 안내 (한국도로공사 고속도로 공공데이터) ----------
+  var REST = {};
+  var AM_TABLE = {
+    food:['🍽','음식점'], cafe:['☕','카페'], cvs:['🏪','편의점'], snack:['🥨','간식'], pharmacy:['💊','약국'],
+    clinic:['🏥','휴게소의원'], nursery:['🍼','수유실'], shower:['🚿','샤워실'], laundry:['🧺','세탁실'],
+    sleep:['🛏','수면실'], rest:['🛋','쉼터'], atm:['🏧','ATM'], wash:['🚗','세차장'], repair:['🔧','경정비'],
+    fuel:['⛽','주유소'], truck:['🚛','화물차라운지'], bus:['🚌','버스환승'], local:['🎁','특산물'], pet:['🐶','반려견']
+  };
+  var HR_ICON = { food:'🍽', cvs:'🏪', cafe:'☕', snack:'🥨', pharmacy:'💊' };
+  var TAG_TXT = { indiv:'개별 확인', common:'공통 정책', none:'공식 미표기' };
+
+  function restHtml(info){
+    if (!info) return '<p class="inf-none">편의시설 정보를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</p>';
+    if (info.src === 'none'){
+      return '<div class="inf-hrow"><span class="inf-h">🏪 편의시설</span><span class="inf-src">공식 미확인</span></div>' +
+        '<p class="inf-none">' + esc(info.note || '편의시설 정보가 공공데이터에 등록되어 있지 않아요.') + '</p>';
+    }
+    var out = '<div class="inf-hrow"><span class="inf-h">🏪 편의시설</span><span class="inf-src">한국도로공사 공공데이터 · ' + esc(info.area || '') + '</span></div>';
+    var hb = '';
+    (info.hours || []).forEach(function(h){
+      var cls = h.k === 'food' ? 'hr food' : (h.k === 'cvs' ? 'hr cvs' : (h.k === 'cafe' ? 'hr cafe' : 'hr'));
+      var ic = HR_ICON[h.k] || '🕒';
+      hb += '<span class="' + cls + '"><span class="hr-i">' + ic + '</span><span class="hr-t"><b>' + esc(h.label) + '</b> ' + esc(h.time) +
+            (h.note ? '<small>' + esc(h.note) + '</small>' : '') + '</span></span>';
+    });
+    if (info.food_missing){
+      hb += '<span class="hr miss"><span class="hr-i">🍽</span><span class="hr-t">음식점 운영시간 <b>공식 미표기</b></span></span>';
+    }
+    out += '<div class="hrs">' + hb + '</div>';
+    var chips = '';
+    (info.amenities || []).forEach(function(code){
+      var t = AM_TABLE[code];
+      if (!t) return;
+      chips += '<span class="am"><i>' + t[0] + '</i>' + t[1] + '</span>';
+    });
+    if (chips) out += '<div class="am-grid">' + chips + '</div>';
+    if (info.closed_note) out += '<p class="inf-note">' + esc(info.closed_note) + '</p>';
+    if (info.restr && info.restr.length){
+      out += '<div class="rs-head">⚠️ 충전 제한·이용 안내</div><div class="rs">';
+      info.restr.forEach(function(r){
+        out += '<div class="rs-row"><span class="rs-ic">' + esc(r.icon || '•') + '</span><span class="rs-main">' +
+          '<span class="rs-top"><span class="rs-lb">' + esc(r.label || '') + '</span><span class="rs-tg ' + esc(r.tag || 'indiv') + '">' + esc(TAG_TXT[r.tag] || r.tag || '') + '</span></span>' +
+          ((r.text && r.text !== '공식 미표기') ? '<span class="rs-tx">' + esc(r.text) + '</span>' : '') + '</span></div>';
+      });
+      out += '</div>';
+      out += '<p class="inf-note">공통 정책 = 사업자 공통 안내 · 개별 확인 = 이 지점 기준(한국도로공사 고속도로 공공데이터·환경부 공공데이터) · 공식 미표기 = 공개 출처에서 확인되지 않음</p>';
+    }
+    return out;
+  }
+
+  function infoFromStation(s){
+    if (!s) return null;
+    if (s.restrictions || s.amenities){
+      var hrs = (s.hours || []).map(function(h){
+        return (h && h.k !== undefined && !Array.isArray(h)) ? h : { k: h[0], label: h[1], time: h[2], note: h[3] || '' };
+      });
+      var rs = (s.restrictions || []).map(function(r){
+        return (r && r.k !== undefined && !Array.isArray(r)) ? r : { k: r[0], icon: r[1], label: r[2], text: r[3], tag: r[4] || 'indiv' };
+      });
+      return {
+        src: s.rest_src || 'ex', area: s.rest_area || '', amenities: s.amenities || [], hours: hrs,
+        restr: rs, food_missing: !!s.food_missing, note: s.rest_note || '', closed_note: s.closed_note || ''
+      };
+    }
+    return null;
+  }
+
+  function loadRestInfo(sid, st){
+    var host = document.getElementById('infHost');
+    if (!host || !sid) return;
+    var embedded = infoFromStation(st);
+    if (embedded){
+      REST[sid] = embedded;
+      host.innerHTML = restHtml(embedded);
+      return;
+    }
+    if (Object.prototype.hasOwnProperty.call(REST, sid)){
+      host.innerHTML = restHtml(REST[sid]);
+      return;
+    }
+    fetch('api/restinfo?id=' + encodeURIComponent(sid), { cache: 'no-store' })
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        REST[sid] = (j && j.ok) ? (j.info || null) : null;
+        if (sheet && sheet.type === 'station' && sheet.id === sid){
+          var h = document.getElementById('infHost');
+          if (h) h.innerHTML = restHtml(REST[sid]);
+        }
+      })
+      .catch(function(){
+        if (sheet && sheet.type === 'station' && sheet.id === sid){
+          var h = document.getElementById('infHost');
+          if (h) h.innerHTML = restHtml(null);
+        }
+      });
+  }
+
   function fillStation(s){
     var isT = s.brand === 'tesla';
     var bc = brandOf(s);
@@ -1584,7 +1720,9 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
         teslaPrice +
         '<div class="chips">' + tChips.join('') + '</div>' +
         '<p class="s-addr">' + esc(s.addr) + '</p>' +
+        '<div id="infHost"></div>' +
         '<p class="s-foot">테슬라 실시간 갱신 ' + esc(s.upd || meta.tesla_updated || '—') + unkNote + ' · 기기 번호별 상태는 제공되지 않아 전체 대수로 표시해요. (요금 ' + esc(s.rateDate || '') + ' 기준)</p>';
+      loadRestInfo(s.id, s);
       return;
     }
     var pi = priceInfo(s);
@@ -1636,7 +1774,9 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
       priceHtml +
       chips +
       '<p class="s-addr">' + esc(s.addr) + '</p>' +
+      '<div id="infHost"></div>' +
       '<p class="s-foot">' + foot + '</p>';
+    loadRestInfo(s.id, s);
   }
 
   function rowHtml(s, sub){
