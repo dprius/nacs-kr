@@ -1537,7 +1537,22 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
     var e = effInfo(s);
     var head = '오늘 ' + fmtEffNum(todayDistKm(s)) + 'km';
     if (!e) return head + ' · 전비 —';
-    return head + ' · ' + effLabel(s) + ' ' + e.value + ' km/kWh';
+    var kwh = (e.energy != null) ? ' · ' + fmtEffNum(e.energy) + 'kWh' : '';
+    return head + ' · ' + effLabel(s) + ' ' + e.value + ' km/kWh' + kwh;
+  }
+
+  function carSummaryHtml(s){
+    if (isDriving(s)){
+      var dp = [s.name];
+      if (s.battery_level != null) dp.push(s.battery_level + '%' + (s.range_km != null ? ' (약 ' + s.range_km + 'km)' : ''));
+      else if (s.range_km != null) dp.push('약 ' + s.range_km + 'km');
+      var spd = (s.speed_kmh != null && isFinite(+s.speed_kmh)) ? Math.round(+s.speed_kmh) : null;
+      if (spd != null) dp.push(spd + 'km/h');
+      var elv = (s.elevation_m != null && isFinite(+s.elevation_m)) ? Math.round(+s.elevation_m) : null;
+      if (elv != null) dp.push('고도 ' + elv + 'm');
+      return esc(dp.join(' · ')) + '<br>' + esc(effShort(s));
+    }
+    return esc(carSummary(s));
   }
 
   function carSummary(s){
@@ -1584,7 +1599,7 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
     if (CAR && CAR.primary && CAR.primary.has_state){
       var drv = isDriving(CAR.primary);
       carBar.classList.toggle('drive', drv);
-      carBar.innerHTML = '<span class="cartag">내 차</span><span class="carrow">' + esc(carSummary(CAR.primary)) + '</span>';
+      carBar.innerHTML = '<span class="cartag">내 차</span><span class="carrow">' + carSummaryHtml(CAR.primary) + '</span>';
       carBar.hidden = false;
       layoutCarBar();
       return;
@@ -2165,7 +2180,7 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
     var effSub = '';
     if (eff){
       if (eff.source === 'drives'){
-        if (eff.energy != null) effSub = fmtEffNum(eff.energy) + 'kWh';
+        effSub = '';
       } else if (eff.dist != null && eff.energy != null){
         effSub = '최근 충전 이후 ' + fmtEffNum(eff.dist) + 'km · ' + fmtEffNum(eff.energy) + 'kWh';
       } else if (eff.energy != null){
@@ -2176,7 +2191,7 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
     var effBox = '<div style="margin-top:10px;padding:11px 13px;border-radius:14px;background:var(--fill);display:flex;align-items:baseline;justify-content:space-between;gap:10px">' +
       '<span style="min-width:0"><span style="display:block;font-size:11.5px;font-weight:600;color:var(--quiet)">' + esc(distTxt + ' · ' + effTitle) + '</span>' +
       (effSub ? '<span style="display:block;font-size:10.5px;color:var(--quiet);margin-top:2px">' + esc(effSub) + '</span>' : '') + '</span>' +
-      '<b style="flex:none;font-size:24px;font-weight:800;letter-spacing:-.02em">' + esc(eff ? eff.value : '—') + (eff ? '<i style="font-style:normal;font-size:13px;font-weight:700;color:var(--quiet);margin-left:2px">km/kWh</i>' : '') + '</b>' +
+      '<b style="flex:none;font-size:24px;font-weight:800;letter-spacing:-.02em;white-space:nowrap">' + esc(eff ? eff.value : '—') + (eff ? '<i style="font-style:normal;font-size:13px;font-weight:700;color:var(--quiet);margin-left:2px">km/kWh</i>' + (eff.energy != null ? '<i style="font-style:normal;font-size:12px;font-weight:700;color:var(--quiet);margin-left:6px">· ' + esc(fmtEffNum(eff.energy)) + 'kWh</i>' : '') : '') + '</b>' +
     '</div>';
     var chargeRow = '';
     var chargeNote = '';
@@ -2228,7 +2243,7 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
         (p.vin_last4 ? '<span class="c t-info">VIN …' + esc(p.vin_last4) + '</span>' : '') +
       '</div>';
       rows = '<div class="rate-card" style="border-top:0;padding-top:10px"><div class="rate-rows">' +
-        '<div class="rate-row"><span>' + esc(distTxt + ' · ' + effTitle) + '</span><b>' + esc(eff ? eff.value + ' km/kWh' : '—') + '</b></div>' +
+        '<div class="rate-row"><span>' + esc(distTxt + ' · ' + effTitle) + '</span><b>' + esc(eff ? eff.value + ' km/kWh' + (eff.energy != null ? ' · ' + fmtEffNum(eff.energy) + 'kWh' : '') : '—') + '</b></div>' +
         chargeRow +
         '<div class="rate-row"><span>완료 예정</span><b>' + (charging ? esc(fmtMins(p.minutes_to_full_charge)) : '충전 중 아님') + '</b></div>' +
         '<div class="rate-row"><span>충전 상태</span><b>' + esc(chargingText(p)) + '</b></div>' +
