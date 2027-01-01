@@ -1552,6 +1552,10 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
       if (elv != null) dp.push('고도 ' + elv + 'm');
       return esc(dp.join(' · ')) + '<br>' + esc(effShort(s));
     }
+    // 주차 중에도 둘째 줄에 오늘 주행거리 · 전비 · 사용량(kWh)을 함께 표시 (충전 중에는 기존 한 줄 유지)
+    if (s.charging_state !== 'Charging'){
+      return esc(carSummary(s)) + '<br>' + esc(effShort(s));
+    }
     return esc(carSummary(s));
   }
 
@@ -1597,8 +1601,8 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
       return;
     }
     if (CAR && CAR.primary && CAR.primary.has_state){
-      var drv = isDriving(CAR.primary);
-      carBar.classList.toggle('drive', drv);
+      var twoLine = isDriving(CAR.primary) || CAR.primary.charging_state !== 'Charging';
+      carBar.classList.toggle('drive', twoLine);
       carBar.innerHTML = '<span class="cartag">내 차</span><span class="carrow">' + carSummaryHtml(CAR.primary) + '</span>';
       carBar.hidden = false;
       layoutCarBar();
