@@ -1,7 +1,7 @@
 """NACS V2 전국 고속도로 전기차 충전소 정보 — backend.
 
 - 고속도로 본선 휴게소 충전소만 다룬다 (도심·국도·자동차전용도로 제외).
-  - 테슬라 슈퍼차저 15곳 (navi-dia.com 실시간 빈자리 API)
+  - 테슬라 슈퍼차저 19곳 (navi-dia.com 실시간 빈자리 API)
   - SK일렉링크 NACS 19곳 (환경부 공공데이터 정리 API: chungjeon.co.kr) — 2027-01-01 기준 추가 NACS 없음
   - SK일렉링크 DC콤보(CCS1) 전용 휴게소 68곳 (V2 추가 · NACS 미지원 · chungjeon.co.kr, 1곳 실시간 미지원)
   - SK시그넷 14곳 (chungjeon.co.kr)
@@ -267,7 +267,7 @@ STATIONS = [
     {'id': 'CV004741', 'brand': 'chaevi', 'name': '울주휴게소(울산방향)', 'route': '함양울산고속도로', 'addr': '울산광역시 울주군 삼동면 함양울산고속도로 134', 'lat': 35.510191, 'lng': 129.131026, 'nacs': ['01', '02'], 'total': 2, 'kw': 200, 'allTotal': 3, 'live': True, 'tier': 'hwy'},
 ]
 
-# 고속도로 휴게소 테슬라 슈퍼차저 15곳 107기 (2026-12-29 기준, navi-dia.com 목록·요금 2026-12-18)
+# 고속도로 휴게소 테슬라 슈퍼차저 19곳 127기 (2026-12-29 기준, navi-dia.com 목록·요금 2026-12-18 · 2027-01-02 4곳 20기 추가)
 TESLA_STATIONS = [
     {'id': 'TS_9310', 'scId': '9310', 'brand': 'tesla', 'name': '김해 진영복합휴게소 슈퍼차저', 'route': '남해고속도로', 'dir': '부산 방향', 'addr': '경상남도 김해시 진영읍 하계로96번길 94-4', 'lat': 35.277635, 'lng': 128.714933, 'total': 8, 'kw': 250, 'access': '테슬라 전용', 'parking': '무료', 'rates': [{'label': '테슬라', 'won': 339}], 'rateDate': '2026-12-18', 'live': True},
     {'id': 'TS_10826', 'scId': '10826', 'brand': 'tesla', 'name': '공주 이인휴게소 슈퍼차저', 'route': '논산천안고속도로', 'dir': '천안 방향', 'addr': '충청남도 공주시 이인면 논산천안고속도로 32', 'lat': 36.3519, 'lng': 127.0687, 'total': 8, 'kw': 325, 'access': '타사 개방', 'parking': '무료', 'rates': [{'label': '테슬라', 'won': 339}, {'label': '타사', 'won': 453.07}], 'rateDate': '2026-12-18', 'live': True},
@@ -284,6 +284,10 @@ TESLA_STATIONS = [
     {'id': 'TS_11528', 'scId': '11528', 'brand': 'tesla', 'name': '이천 덕평자연휴게소(강릉방향) 슈퍼차저', 'route': '영동고속도로', 'dir': '강릉 방향', 'addr': '경기 이천시 덕이로154번길 287', 'lat': 37.242566, 'lng': 127.390255, 'total': 8, 'kw': 500, 'access': '타사 개방', 'parking': '무료', 'rates': [{'label': '테슬라', 'won': 339}, {'label': '타사', 'won': 423.75}], 'rateDate': '2026-12-18', 'live': True},
     {'id': 'TS_tesla-450864', 'scId': 'tesla-450864', 'brand': 'tesla', 'name': '이천 덕평자연휴게소(인천방향) 슈퍼차저', 'route': '영동고속도로', 'dir': '인천 방향', 'addr': '경기 이천시 덕이로154번길 287', 'lat': 37.2415, 'lng': 127.391, 'total': 8, 'kw': 500, 'access': '타사 개방', 'parking': '무료', 'rates': [{'label': '테슬라', 'won': 339}, {'label': '타사', 'won': 423.75}], 'rateDate': '2026-12-18', 'live': True},
     {'id': 'TS_10830', 'scId': '10830', 'brand': 'tesla', 'name': '평창 평창휴게소(인천방향) 슈퍼차저', 'route': '영동고속도로', 'dir': '인천 방향', 'addr': '강원도 평창군 용평면 탑거리길 63', 'lat': 37.6097, 'lng': 128.4638, 'total': 8, 'kw': 325, 'access': '타사 개방', 'parking': '무료', 'rates': [{'label': '테슬라', 'won': 339}, {'label': '타사', 'won': 443.27}], 'rateDate': '2026-12-18', 'live': True},
+    {'id': 'TS_tesla-504303', 'scId': 'tesla-504303', 'brand': 'tesla', 'name': '군산 군산휴게소(목포방향) 슈퍼차저', 'route': '서해안고속도로', 'dir': '목포 방향', 'addr': '전북특별자치도 군산시 성산면 서해안고속도로 141', 'lat': 35.98061, 'lng': 126.829394, 'total': 4, 'kw': 500, 'access': '타사 개방', 'parking': '무료', 'rates': [{'label': '테슬라', 'won': 339}, {'label': '타사', 'won': 408}], 'rateDate': '2027-01-02', 'live': True},
+    {'id': 'TS_tesla-495595', 'scId': 'tesla-495595', 'brand': 'tesla', 'name': '당진 행담도휴게소 슈퍼차저', 'route': '서해안고속도로', 'dir': '양방향', 'addr': '충청남도 당진시 신평면 서해안고속도로 275', 'lat': 36.94547087, 'lng': 126.80628125, 'total': 8, 'kw': 325, 'access': '타사 개방', 'parking': '무료', 'rates': [{'label': '테슬라', 'won': 339}, {'label': '타사', 'won': 404}], 'rateDate': '2027-01-02', 'live': True},
+    {'id': 'TS_tesla-504552', 'scId': 'tesla-504552', 'brand': 'tesla', 'name': '용인 용인휴게소(인천방향) 슈퍼차저', 'route': '영동고속도로', 'dir': '인천 방향', 'addr': '경기도 용인시 처인구 주북로 66-14', 'lat': 37.24799607, 'lng': 127.23928324, 'total': 4, 'kw': 500, 'access': '타사 개방', 'parking': '무료', 'rates': [{'label': '테슬라', 'won': 339}, {'label': '타사', 'won': 427.11}], 'rateDate': '2027-01-02', 'live': True},
+    {'id': 'TS_tesla-504206', 'scId': 'tesla-504206', 'brand': 'tesla', 'name': '원주 치악휴게소(부산방향) 슈퍼차저', 'route': '중앙고속도로', 'dir': '부산 방향', 'addr': '강원특별자치도 원주시 신림면 치악로 416', 'lat': 37.25334024, 'lng': 128.04946571, 'total': 4, 'kw': 500, 'access': '타사 개방', 'parking': '무료', 'rates': [{'label': '테슬라', 'won': 339}, {'label': '타사', 'won': 412}], 'rateDate': '2027-01-02', 'live': True},
 ]
 
 
