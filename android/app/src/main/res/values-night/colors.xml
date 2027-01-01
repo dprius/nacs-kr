@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- index.html 다크 테마의 배경 #101114 · 글자 #F4F5F7 · 보조글자 #B6BAC4 와 맞춤 -->
+    <color name="nacs_bg">#101114</color>
+    <color name="nacs_text">#F4F5F7</color>
+    <color name="nacs_text_quiet">#B6BAC4</color>
+    <color name="nacs_accent">#12C98A</color>
+    <color name="nacs_nav">#101114</color>
+</resources>

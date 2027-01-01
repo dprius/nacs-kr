@@ -10,6 +10,8 @@
 | `highway_traffic.py`, `traffic_geo.py` | 한국도로공사 실시간 교통 오버레이 타일 + 내장 노선 형상 |
 | `index.html` | 지도 화면 (프런트엔드) |
 | `rest_info.py` | 휴게소 편의시설·운영시간(음식점·카페·편의점)·충전 제한 안내 (한국도로공사 고속도로 공공데이터 2027-01-01 조회, `/api/restinfo`) |
+| `manifest.json`, `sw.js`, `icons/` | PWA 설정 · network-first 서비스워커 · 앱 아이콘(PNG 192/512, maskable, apple-touch-icon) |
+| `android/`, `.github/workflows/build-apk.yml` | Android WebView 래퍼 소스 + GitHub Actions APK 자동 빌드(서명·Release `latest` 게시) |
 | `requirements.txt`, `Dockerfile` | 파이썬 3.12 + gunicorn 이미지 |
 | `docker-compose.yml` | Container Manager 프로젝트 정의 |
 | `.env.example`, `.dockerignore` | 선택 설정 템플릿 / 이미지 제외 목록 |
@@ -26,6 +28,19 @@
 - `내 차` — Tessie 액세스 토큰으로 차량 배터리·위치 표시 (브라우저별 연결)
 - 상세 시트 `🏪 편의시설`·`⚠️ 충전 제한·이용 안내` — 한국도로공사 고속도로 공공데이터로 매칭한 편의시설 아이콘, 음식점·카페·편의점 운영시간(확인된 곳만, 미표기는 "공식 미표기"), 충전기 운영시간·커넥터·혼잡 수수료·진입 방향 안내 (상세 시트를 열 때 `/api/restinfo?id=역ID` 로 불러옴 — `rest_info.py`)
 - 접속 통계 배지 — 화면 오른쪽 위 `기준 시간` 바로 왼쪽에 **`오늘 N · 전체 M`** (탭·마우스 오버 시 `오늘 방문자 N명 (조회 H회) · 누적 M명 (총 T회)`). 페이지를 열 때 `/api/visit` 을 한 번만 호출해 세고, `/data/visits.db` 에 저장되므로 컨테이너를 다시 빌드해도 숫자가 유지됩니다. (아래 "접속 통계 배지" 참고)
+
+## 휴대폰에서 쓰기 — PWA 설치 · Android APK
+
+**PWA(홈 화면에 추가)** — HTTPS 주소(`https://nacs.nosori.duckdns.org/`)를 Chrome·삼성 인터넷에서 연 뒤 메뉴 → **홈 화면에 추가**. 앱 아이콘을 누르면 주소창 없는 전체 화면으로 열립니다.
+- `manifest.json` · `sw.js` · `icons/` 가 함께 배포됩니다(`/manifest.json`, `/sw.js`, `/icons/<파일>`).
+- 서비스워커는 **network-first** 입니다. 실시간 충전 상태·지도 타일(`/api/*`)은 절대 캐시하지 않고, 오프라인일 때만 마지막 화면을 보여줍니다.
+
+**Android APK** — GitHub 저장소 `dprius/nacs-kr` 의 **Actions**(`.github/workflows/build-apk.yml`, 내용 사본 `ci/build-apk.yml`)가 `android/`(WebView 래퍼, 패키지 `kr.dprius.nacskr`, 앱 이름 `NACS 충전소`)를 빌드해 서명된 APK를 만듭니다.
+- 다운로드: Releases 의 **latest** → `nacs-kr.apk` (https://github.com/dprius/nacs-kr/releases/download/latest/nacs-kr.apk)
+- 수동 빌드: Actions → *Build Android APK* → Run workflow (로드 URL · 버전 이름 · 릴리스 게시 여부 입력)
+- 앱 기능: 위치 권한(지도 "내 위치") · 외부 내비/전화/메일 링크는 기본 앱으로 넘김 · 뒤로가기는 상세 시트 닫기 → 이전 페이지 → 종료 · 오프라인 오류 화면과 "다시 시도"
+- 서명: 저장소 시크릿 `KEYSTORE_BASE64`(+ `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`)가 있으면 그 키로 서명하고, 없으면 실행마다 임시 키를 만들어 서명합니다(설치 가능하지만 빌드끼리 서명이 달라 덮어쓰기 설치는 안 됩니다).
+- 로드 주소는 `android/app/build.gradle` 의 기본값 `https://nacs.nosori.duckdns.org/` 또는 빌드 옵션 `-PappUrl=` 로 바꿀 수 있습니다.
 
 ## 준비물
 

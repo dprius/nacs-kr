@@ -1,0 +1,19 @@
+// NACS 충전소 — Android WebView 래퍼 (https://github.com/dprius/nacs-kr)
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = 'nacs-kr'
+include ':app'

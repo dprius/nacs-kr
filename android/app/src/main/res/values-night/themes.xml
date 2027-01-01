@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 시스템 다크 모드: WebView 의 prefers-color-scheme 도 다크로 인식된다 -->
+    <style name="Theme.NacsKr" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/nacs_bg</item>
+        <item name="android:colorBackground">@color/nacs_bg</item>
+        <item name="android:statusBarColor">@color/nacs_bg</item>
+        <item name="android:navigationBarColor">@color/nacs_nav</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:colorAccent">@color/nacs_accent</item>
+    </style>
+</resources>

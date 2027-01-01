@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- index.html 라이트 테마의 배경 #F6F7F9 · 글자 #111214 · 보조글자 #60656D 와 맞춤 -->
+    <color name="nacs_bg">#F6F7F9</color>
+    <color name="nacs_text">#111214</color>
+    <color name="nacs_text_quiet">#60656D</color>
+    <color name="nacs_accent">#0A9B68</color>
+    <color name="nacs_nav">#101114</color>
+    <!-- 런처 아이콘 배경 (adaptive icon) -->
+    <color name="ic_launcher_background">#0B1526</color>
+</resources>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NACS 충전소</string>
+    <string name="loading_message">충전소 정보를 불러오는 중…</string>
+    <string name="error_title">연결할 수 없습니다</string>
+    <string name="error_message">인터넷 연결을 확인한 뒤 다시 시도해 주세요.\n와이파이나 모바일 데이터가 켜져 있어야 실시간 충전소 정보를 불러올 수 있습니다.</string>
+    <string name="retry">다시 시도</string>
+    <string name="location_permission_needed">위치 권한을 허용해야 지도에서 내 위치를 표시할 수 있습니다.</string>
+    <string name="no_app_to_open_link">이 링크를 열 수 있는 앱이 설치되어 있지 않습니다.</string>
+</resources>

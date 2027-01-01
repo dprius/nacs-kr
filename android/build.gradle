@@ -1,0 +1,5 @@
+// NACS 충전소 — Android WebView 래퍼 (https://github.com/dprius/nacs-kr)
+// GitHub Actions: JDK 17 + Gradle 8.9 + Android Gradle Plugin 8.7.3
+plugins {
+    id 'com.android.application' version '8.7.3' apply false
+}

@@ -533,6 +533,36 @@ def favicon():
     return Response(status=204)
 
 
+# ---------- PWA (홈 화면에 추가 · 앱처럼 설치) ----------
+# - /manifest.json : 앱 이름·아이콘·테마 (application/manifest+json, 캐시 금지)
+# - /sw.js         : network-first 최소 서비스워커 (실시간 /api/* 는 캐시하지 않음, Cache-Control: no-cache)
+# - /icons/<fn>    : PWA 아이콘 PNG (icons/ 폴더만 제공)
+ICON_DIR = os.path.join(_HERE, "icons")
+
+
+@app.get("/manifest.json")
+def pwa_manifest():
+    resp = send_from_directory(_HERE, "manifest.json", mimetype="application/manifest+json", max_age=0)
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
+@app.get("/sw.js")
+def pwa_service_worker():
+    resp = send_from_directory(_HERE, "sw.js", mimetype="application/javascript", max_age=0)
+    resp.headers["Cache-Control"] = "no-cache"
+    resp.headers["Service-Worker-Allowed"] = "/"
+    return resp
+
+
+@app.get("/icons/<filename>")
+def pwa_icon(filename):
+    """icons/ 폴더의 PNG 아이콘만 제공한다 (경로 이탈은 send_from_directory 가 막는다)."""
+    if not filename.lower().endswith(".png"):
+        return Response(status=404)
+    return send_from_directory(ICON_DIR, filename, mimetype="image/png", max_age=604800)
+
+
 # ---------- 방문 통계 (개인정보 최소 수집) ----------
 # - 원문 IP · 클라이언트 ID 는 저장하지 않는다. 날짜(KST) + 접속 식별자를 SHA-256 해시한 앞 16자리만 남긴다.
 # - 해시에 날짜가 들어가므로 날짜가 바뀌면 다른 값이 되어, 하루 안에서만 같은 방문자로 묶인다(날짜 간 추적 불가).

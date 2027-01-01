@@ -1,0 +1,88 @@
+plugins {
+    id 'com.android.application'
+}
+
+// ---- 빌드 시 바꿀 수 있는 값 (-PappUrl=... -PappVersion=... -PbuildNumber=...) ----
+def appUrl = (project.findProperty('appUrl') ?: 'https://nacs.nosori.duckdns.org/').toString().trim()
+if (!appUrl.startsWith('http://') && !appUrl.startsWith('https://')) appUrl = 'https://' + appUrl
+if (!appUrl.endsWith('/')) appUrl = appUrl + '/'
+appUrl = appUrl.replace('"', '%22').replace('\\', '')
+
+def appVersionName = (project.findProperty('appVersion') ?: '1.0.0').toString().trim()
+appVersionName = appVersionName.replaceAll('[^0-9A-Za-z._-]', '')
+if (appVersionName.isEmpty()) appVersionName = '1.0.0'
+
+def buildNumber = (project.findProperty('buildNumber') ?: '').toString().replaceAll('[^0-9]', '')
+def appVersionCode
+if (buildNumber) {
+    appVersionCode = 10000 + buildNumber.toInteger()
+} else {
+    def parts = appVersionName.split('[^0-9]+').findAll { it != '' }.collect { it.toInteger() }
+    while (parts.size() < 3) parts << 0
+    appVersionCode = parts[0] * 10000 + parts[1] * 100 + parts[2]
+}
+
+// ---- 서명 ----
+// GitHub Actions 가 NACS_KEYSTORE_FILE(임시 파일 경로) + 비밀번호 환경변수를 넘겨준다.
+// 없으면(로컬 빌드) Android 기본 debug 키스토어로 서명한다 → 어느 경우든 바로 설치 가능한 APK.
+def ksFile = System.getenv('NACS_KEYSTORE_FILE') ?: ''
+def ksType = System.getenv('NACS_KEYSTORE_TYPE') ?: 'PKCS12'
+def ksPass = System.getenv('NACS_KEYSTORE_PASSWORD') ?: ''
+def ksAlias = System.getenv('NACS_KEY_ALIAS') ?: ''
+def ksKeyPass = System.getenv('NACS_KEY_PASSWORD') ?: ksPass
+
+android {
+    namespace 'kr.dprius.nacskr'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'kr.dprius.nacskr'
+        minSdk 24
+        targetSdk 35
+        versionCode appVersionCode
+        versionName appVersionName
+        buildConfigField 'String', 'APP_URL', '"' + appUrl + '"'
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    signingConfigs {
+        release {
+            if (ksFile) {
+                storeFile file(ksFile)
+                storeType ksType
+                storePassword ksPass
+                keyAlias ksAlias
+                keyPassword ksKeyPass
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            shrinkResources false
+            if (ksFile) {
+                signingConfig signingConfigs.release
+            } else {
+                signingConfig signingConfigs.debug
+            }
+        }
+        debug {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // 릴리스 빌드에서 lintVital 로 인한 CI 실패를 막는다 (lint 는 로컬에서 따로 돌린다)
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+}

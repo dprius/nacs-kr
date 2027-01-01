@@ -15,7 +15,8 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app.py highway_traffic.py traffic_geo.py index.html rest_info.py ./
+COPY app.py highway_traffic.py traffic_geo.py index.html rest_info.py manifest.json sw.js ./
+COPY icons ./icons
 
 RUN mkdir -p /data
 

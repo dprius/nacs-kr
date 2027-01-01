@@ -5,6 +5,16 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>NACS 전국 고속도로 전기차 충전소 정보</title>
+<meta name="description" content="전국 고속도로 휴게소 NACS·DC콤보 전기차 충전소 실시간 빈자리 지도" />
+<meta name="theme-color" content="#101114" media="(prefers-color-scheme: dark)" />
+<meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)" />
+<link rel="manifest" href="/manifest.json" />
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="NACS 충전소" />
 <style>
 :root{
   color-scheme: light dark;
@@ -2270,6 +2280,17 @@ body.sheet-open #bottom,body.sheet-open #legend,body.sheet-open #attrib,body.she
   }
 
   init();
+})();
+</script>
+<script>
+// PWA: 서비스워커 등록 (network-first · 실시간 /api 는 캐시하지 않음). 실패해도 앱 동작에는 영향 없음.
+(function(){
+  if (!('serviceWorker' in navigator)) return;
+  function registerSW(){
+    navigator.serviceWorker.register('/sw.js').catch(function(){});
+  }
+  if (document.readyState === 'complete') registerSW();
+  else window.addEventListener('load', registerSW);
 })();
 </script>
 </body>

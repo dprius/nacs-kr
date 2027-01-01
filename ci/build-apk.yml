@@ -1,0 +1,207 @@
+name: Build Android APK
+
+# NACS 충전소 Android APK (android/ WebView 래퍼)
+# - main 에 android/** 또는 이 워크플로가 푸시되면 자동 빌드
+# - Actions 탭에서 수동 실행(workflow_dispatch) 시 주소·버전·릴리스 게시 여부 입력 가능
+# - 산출물: Actions artifact `nacs-kr-apk` + GitHub Release `latest` 의 nacs-kr.apk (서명된 설치용 APK)
+# - 서명: 저장소 시크릿 KEYSTORE_BASE64(+ KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD)가 있으면 그 키로,
+#         없으면 실행마다 임시 키를 만들어 서명한다(바로 설치 가능. 단, 임시 키끼리는 서로 달라 덮어쓰기 설치 불가).
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: "APK 기본 로드 URL"
+        required: false
+        default: "https://nacs.nosori.duckdns.org/"
+      app_version:
+        description: "버전 이름 (비워 두면 1.0.<실행번호>)"
+        required: false
+        default: ""
+      publish_release:
+        description: "latest 릴리스에 nacs-kr.apk 게시"
+        type: boolean
+        required: false
+        default: true
+  push:
+    branches:
+      - main
+    paths:
+      - "android/**"
+      - ".github/workflows/build-apk.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform 35 and build-tools 35
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" > /dev/null
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Resolve build inputs
+        id: inputs
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DISPATCH_URL: ${{ inputs.app_url }}
+          DISPATCH_VERSION: ${{ inputs.app_version }}
+        run: |
+          set -euo pipefail
+          URL="$DISPATCH_URL"
+          if [ "$EVENT_NAME" != "workflow_dispatch" ] || [ -z "$URL" ]; then
+            URL="https://nacs.nosori.duckdns.org/"
+          fi
+          VER="$(printf '%s' "$DISPATCH_VERSION" | tr -cd '0-9A-Za-z._-')"
+          if [ "$EVENT_NAME" != "workflow_dispatch" ] || [ -z "$VER" ]; then
+            VER="1.0.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "app_url=$URL" >> "$GITHUB_OUTPUT"
+          echo "app_version=$VER" >> "$GITHUB_OUTPUT"
+          echo "URL=$URL / version=$VER / versionCode=$((10000 + GITHUB_RUN_NUMBER))"
+
+      - name: Prepare signing keystore
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          DIR="$RUNNER_TEMP/signing"
+          mkdir -p "$DIR"
+          chmod 700 "$DIR"
+          KS="$DIR/nacs-release.keystore"
+          if [ -n "${KEYSTORE_BASE64:-}" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$KS"
+            STORE_PASS="${KEYSTORE_PASSWORD:?KEYSTORE_PASSWORD secret is required when KEYSTORE_BASE64 is set}"
+            ALIAS="${KEY_ALIAS:-release}"
+            KEY_PASS="${KEY_PASSWORD:-$STORE_PASS}"
+            MAGIC="$(head -c 4 "$KS" | od -An -tx1 | tr -d ' \n')"
+            if [ "$MAGIC" = "feedfeed" ]; then STORE_TYPE="JKS"; else STORE_TYPE="PKCS12"; fi
+            SOURCE="저장소 시크릿 KEYSTORE_BASE64"
+          else
+            STORE_PASS="$(openssl rand -hex 16)"
+            echo "::add-mask::$STORE_PASS"
+            ALIAS="nacskr"
+            KEY_PASS="$STORE_PASS"
+            STORE_TYPE="PKCS12"
+            keytool -genkeypair -v -keystore "$KS" -storetype PKCS12 -alias "$ALIAS" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$STORE_PASS" -keypass "$KEY_PASS" \
+              -dname "CN=NACS Charger, OU=Mobile, O=dprius, L=Korea, C=KR" > /dev/null 2>&1
+            SOURCE="임시 키 (시크릿 KEYSTORE_BASE64 없음)"
+          fi
+          {
+            echo "NACS_KEYSTORE_FILE=$KS"
+            echo "NACS_KEYSTORE_TYPE=$STORE_TYPE"
+            echo "NACS_KEY_ALIAS=$ALIAS"
+            echo "NACS_KEYSTORE_PASSWORD=$STORE_PASS"
+            echo "NACS_KEY_PASSWORD=$KEY_PASS"
+          } >> "$GITHUB_ENV"
+          echo "source=$SOURCE" >> "$GITHUB_OUTPUT"
+
+      - name: Build release APK
+        working-directory: android
+        env:
+          APP_URL: ${{ steps.inputs.outputs.app_url }}
+          APP_VERSION: ${{ steps.inputs.outputs.app_version }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          gradle assembleRelease --no-daemon --stacktrace \
+            -PappUrl="$APP_URL" -PappVersion="$APP_VERSION" -PbuildNumber="$BUILD_NUMBER"
+
+      - name: Collect and verify APK
+        run: |
+          set -euo pipefail
+          SRC="android/app/build/outputs/apk/release/app-release.apk"
+          ls -l "$SRC"
+          mkdir -p dist
+          cp "$SRC" dist/nacs-kr.apk
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          APKSIGNER="$(ls -d "$SDK_ROOT"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)"
+          "$APKSIGNER" verify --print-certs dist/nacs-kr.apk > dist/signing-info.txt
+          head -8 dist/signing-info.txt
+          {
+            echo "APK_SIZE=$(du -h dist/nacs-kr.apk | cut -f1)"
+            echo "APK_SHA256=$(sha256sum dist/nacs-kr.apk | cut -d' ' -f1)"
+            echo "CERT_SHA256=$("$APKSIGNER" verify --print-certs dist/nacs-kr.apk | grep -m1 'SHA-256' | sed 's/.*: //')"
+          } >> "$GITHUB_ENV"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nacs-kr-apk
+          path: dist/nacs-kr.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Prepare release notes
+        env:
+          APP_VERSION: ${{ steps.inputs.outputs.app_version }}
+          APP_URL: ${{ steps.inputs.outputs.app_url }}
+          SIGNING_SOURCE: ${{ steps.signing.outputs.source }}
+        run: |
+          {
+            echo "NACS 전국 고속도로 전기차 충전소 Android 앱 — 최신 자동 빌드."
+            echo ""
+            echo "- 버전: ${APP_VERSION} (빌드 ${GITHUB_RUN_NUMBER}, 버전코드 $((10000 + GITHUB_RUN_NUMBER)))"
+            echo "- 앱 안에서 여는 주소: ${APP_URL}"
+            echo "- 패키지: \`kr.dprius.nacskr\` · 앱 이름: NACS 충전소"
+            echo "- 서명: ${SIGNING_SOURCE}"
+            echo "- APK SHA-256: \`${APK_SHA256}\`"
+            echo ""
+            echo "**설치**: 스마트폰에서 아래 \`nacs-kr.apk\` 다운로드 → \"출처를 알 수 없는 앱 설치\" 허용 → 설치"
+            echo ""
+            echo "**PWA로 쓰기**: Chrome·삼성 인터넷에서 https://nacs.nosori.duckdns.org/ 열기 → 메뉴 → \"홈 화면에 추가\""
+          } > dist/release-body.md
+          cat dist/release-body.md
+
+      - name: Publish to 'latest' release
+        if: github.event_name != 'workflow_dispatch' || inputs.publish_release == true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: "NACS 충전소 APK (latest)"
+          make_latest: true
+          overwrite_files: true
+          files: dist/nacs-kr.apk
+          body_path: dist/release-body.md
+
+      - name: Write job summary
+        run: |
+          {
+            echo "## NACS 충전소 APK 빌드 완료"
+            echo ""
+            echo "- 버전: \`${{ steps.inputs.outputs.app_version }}\` (빌드 ${{ github.run_number }})"
+            echo "- 로드 주소: ${{ steps.inputs.outputs.app_url }}"
+            echo "- APK 크기: ${APK_SIZE}"
+            echo "- APK SHA-256: \`${APK_SHA256}\`"
+            echo "- 서명 인증서 SHA-256: \`${CERT_SHA256}\`"
+            echo "- 서명 키: ${{ steps.signing.outputs.source }}"
+            echo "- 다운로드: [nacs-kr.apk](https://github.com/${{ github.repository }}/releases/download/latest/nacs-kr.apk)"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -5,3 +5,12 @@ __pycache__/
 *.pyc
 tessie_status.json
 docker-compose.override.yml
+
+# Android (GitHub Actions 에서 빌드 · android/ 는 WebView 래퍼 소스)
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.keystore
+*.jks
+*.p12
