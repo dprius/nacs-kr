@@ -1277,8 +1277,8 @@ def _fetch_vehicles(token, want_eff=False):
     primary = ordered[0] if ordered else None
     if primary is not None:
         vin = str(primary.get("_vin") or "")
-        # 오늘 전비: 카드를 열었을 때(want_eff) 또는 주행 중일 때만 조회(5분 캐시)
-        if want_eff or primary.get("driving"):
+        # 오늘 전비: 주행·주차 중 항상 조회(5분 캐시, 충전 중 제외 — 단 want_eff=1이면 포함)
+        if want_eff or primary.get("driving") or primary.get("charging_state") != "Charging":
             eff = _today_efficiency(token, vin)
             if eff:
                 primary.update(eff)
@@ -1399,7 +1399,7 @@ def api_vehicle():
         return jsonify({"ok": False, "reason": "forbidden"}), 403
 
     now = time.time()
-    want_eff = (request.args.get("eff") or "") == "1"
+    want_eff = (request.args.get("eff") or "1") != "0"
     # 1) 이 사용자(X-User)가 직접 등록한 Tessie 토큰 우선 (본인/초대 사용자 모두 각자 분리)
     row = _get_user_row(ukey)
     if row and row[0]:
