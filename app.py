@@ -752,7 +752,7 @@ def _write_json(path, obj):
 VEHICLE_FIELDS = ("name", "car_type", "vin_last4", "state", "battery_level", "charge_limit_soc",
                   "charging_state", "charger_power", "minutes_to_full_charge", "range_km", "lat", "lon", "updated_at",
                   "speed_kmh", "shift_state", "driving", "elevation_m",
-                  "today_eff_km_per_kwh", "today_eff_distance_km", "today_eff_energy_kwh", "today_eff_source",
+                  "today_eff_km_per_kwh", "today_eff_distance_km", "today_eff_energy_kwh", "today_eff_battery_pct", "today_eff_source",
                   "today_charge_kwh", "today_charge_cost", "today_charge_count", "today_charge_cost_known")
 
 
@@ -822,13 +822,15 @@ def _today_efficiency(token, vin):
     if isinstance(ent, dict) and ent.get("date") == day:
         try:
             if nowt - float(ent.get("ts") or 0) < float(ent.get("ttl") or EFF_TTL):
-                return ent.get("result")
+                _cr = ent.get("result")
+                if isinstance(_cr, dict) and "today_eff_battery_pct" in _cr:
+                    return _cr
         except Exception:
             pass
     res = {"today_eff_km_per_kwh": None, "today_eff_distance_km": None,
-           "today_eff_energy_kwh": None, "today_eff_source": None}
+           "today_eff_energy_kwh": None, "today_eff_battery_pct": None, "today_eff_source": None}
     hdr = {"Authorization": "Bearer " + token, "Accept": "application/json"}
-    dist = 0.0; energy = 0.0; got = False
+    dist = 0.0; energy = 0.0; bat_pct = 0; bat_got = False; got = False
     try:
         r = requests.get(TESSIE_DRIVES_URL.format(vin=vin), headers=hdr, timeout=3.5,
                          params={"from": day_start, "to": now_ts, "distance_format": "km",
@@ -846,12 +848,21 @@ def _today_efficiency(token, vin):
                         continue
                     if dd > 0 and ee > 0:
                         dist += dd; energy += ee; got = True
+                        try:
+                            _sb = d.get("starting_battery"); _eb = d.get("ending_battery")
+                            if _sb is not None and _eb is not None:
+                                _bp = float(_sb) - float(_eb)
+                                if _bp > 0:
+                                    bat_pct += _bp; bat_got = True
+                        except Exception:
+                            pass
     except Exception:
         pass
     if got and energy > 0:
         res.update({"today_eff_km_per_kwh": round(dist / energy, 1),
                     "today_eff_distance_km": round(dist, 1),
                     "today_eff_energy_kwh": round(energy, 1),
+                    "today_eff_battery_pct": int(round(bat_pct)) if bat_got else None,
                     "today_eff_source": "drives"})
     else:
         try:
@@ -860,9 +871,15 @@ def _today_efficiency(token, vin):
                 j = r.json()
                 dd = float(j.get("distance_driven")); ee = float(j.get("energy_used"))
                 if dd > 0 and ee > 0:
+                    _bp = j.get("battery_percent_used")
+                    try:
+                        _bp_int = int(round(float(_bp))) if _bp is not None and float(_bp) > 0 else None
+                    except Exception:
+                        _bp_int = None
                     res.update({"today_eff_km_per_kwh": round(dd / ee, 1),
                                 "today_eff_distance_km": round(dd, 1),
                                 "today_eff_energy_kwh": round(ee, 1),
+                                "today_eff_battery_pct": _bp_int,
                                 "today_eff_source": "since_charge"})
         except Exception:
             pass
@@ -880,7 +897,7 @@ def _today_efficiency(token, vin):
 
 def _has_eff(out):
     p = out.get("primary") if isinstance(out, dict) else None
-    return isinstance(p, dict) and ("today_eff_source" in p)
+    return isinstance(p, dict) and ("today_eff_source" in p) and ("today_eff_battery_pct" in p)
 
 
 def _tessie_primary_vin(token):
